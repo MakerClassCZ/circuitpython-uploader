@@ -1,6 +1,11 @@
 name: Build and Release VSIX
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: false
   release:
     types: [ published ]
 
@@ -21,7 +26,29 @@ jobs:
 
       - run: npx --yes @vscode/vsce package
 
+      - name: Upload VSIX as Artifact (Manual Run)
+        if: github.event_name == 'workflow_dispatch' && !inputs.tag
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuitpython-uploader-vsix
+          path: '*.vsix'
+
+
+      - name: Create Release with VSIX (Manual Run with Tag)
+        if: github.event_name == 'workflow_dispatch' && inputs.tag
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: CircuitPython Uploader ${{ inputs.tag }}
+          files: '*.vsix'
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
       - name: Upload VSIX to Release
+        if: github.event_name == 'release'
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
