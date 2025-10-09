@@ -10,6 +10,9 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 - 📚 **Library Management** - Auto-install libraries from official bundle
 - 💾 **Backups** - Automatic backup of existing code.py before overwriting
 
+<img width="600" height="174" alt="image" src="https://github.com/user-attachments/assets/22bb1771-f0e9-4b1a-80fe-ee9e1c552f7d" />
+
+
 ## Requirements
 
 - VS Code 1.74.0 or higher
