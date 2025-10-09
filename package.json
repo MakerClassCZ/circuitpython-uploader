@@ -1,0 +1,68 @@
+{
+  "name": "circuitpython-uploader",
+  "displayName": "CircuitPython Uploader",
+  "description": "Upload Python files to CircuitPython device with automatic library management",
+  "version": "1.0.0",
+  "publisher": "makerclass",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": [
+    "onLanguage:python"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "circuitpython-uploader.setPath",
+        "title": "CircuitPython Uploader: Set Device Path"
+      },
+      {
+        "command": "circuitpython-uploader.upload",
+        "title": "CircuitPython Uploader: Upload as code.py"
+      },
+      {
+        "command": "circuitpython-uploader.autoDetect",
+        "title": "CircuitPython Uploader: Auto-detect Device"
+      },
+      {
+        "command": "circuitpython-uploader.fixLibs",
+        "title": "CircuitPython Uploader: Fix Libraries"
+      },
+      {
+        "command": "circuitpython-uploader.uploadLib",
+        "title": "CircuitPython Uploader: Upload Library"
+      },
+      {
+        "command": "circuitpython-uploader.showInfo",
+        "title": "CircuitPython Uploader: Show Device Info"
+      }
+    ],
+    "configuration": {
+      "title": "CircuitPython Uploader",
+      "properties": {
+        "circuitpython-uploader.devicePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to CircuitPython device (e.g., D: on Windows, /mnt/circuitpy on Linux)"
+        },
+        "circuitpython-uploader.createBackup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Create backup of existing code.py before uploading"
+        }
+      }
+    },
+    "keybindings": [
+      {
+        "command": "circuitpython-uploader.upload",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u",
+        "when": "editorTextFocus && resourceExtname == .py"
+      }
+    ]
+  },
+  "scripts": {},
+  "devDependencies": {}
+}
