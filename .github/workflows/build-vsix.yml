@@ -1,25 +1,14 @@
-name: Build VSIX
+name: Build and Release VSIX
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Volitelný tag'
-        required: false
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  pull_request:
-    branches: [ main, master ]
   release:
     types: [ published ]
 
 permissions:
-  contents: write   # nutné pro publikaci release
+  contents: write  
 
 jobs:
   build:
-    # Použij self-hosted runner; uprav/rozšiř labely dle tvého runneru
     runs-on: [ self-hosted, linux, x64 ]
 
     steps:
@@ -29,21 +18,15 @@ jobs:
         with:
           node-version: '20'
 
-      # Volitelné: instalace závislostí, pokud projekt nějaké má
-      # - run: npm ci
 
-      # Nepřidává nic do globálu; spustí poslední vsce
       - run: npx --yes @vscode/vsce package
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: circuitpython-uploader-vsix
-          path: '*.vsix'
-
-      - name: Create Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
-        with:
-          files: '*.vsix'
+      - name: Upload VSIX to Release
+        uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ github.event.upload_url }}
+          asset_path: ./circuitpython-uploader-${{ github.event.release.tag_name }}.vsix
+          asset_name: circuitpython-uploader-${{ github.event.release.tag_name }}.vsix
+          asset_content_type: application/zip

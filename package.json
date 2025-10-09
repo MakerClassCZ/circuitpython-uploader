@@ -64,5 +64,14 @@
     ]
   },
   "scripts": {},
-  "devDependencies": {}
+  "devDependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/makerclass/circuitpython-uploader.git"
+  },
+  "files": [
+    "extension.js",
+    "readme.md",
+    "LICENSE"
+  ]
 }
