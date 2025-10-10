@@ -5,6 +5,7 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 ## Features
 
 - 🚀 **Quick Upload** - Upload current Python file as `code.py` (Ctrl+Alt+U)
+- 📁 **Upload as Filename** - Upload file keeping its original name
 - 🔍 **Auto-detection** - Automatically find connected CircuitPython devices
 - 📊 **Device Info** - Shows CircuitPython version and board type with copyable output
 - 📚 **Library Management** - Auto-install libraries from official bundle
@@ -31,7 +32,7 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 ### Manual (Alternative)
 
 1. Download this repository as ZIP
-2. Extract and rename folder to: `makerclass.circuitpython-uploader-1.0.0`
+2. Extract and rename folder to: `makerclass.circuitpython-uploader-1.0.1`
 3. Copy to VS Code extensions directory:
    - Windows: `%USERPROFILE%\.vscode\extensions\`
    - macOS/Linux: `~/.vscode/extensions/`
@@ -40,9 +41,16 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 ## Usage
 
 ### Upload Code
+
+**Upload as code.py** (default behavior):
 1. Open a Python file
 2. Press `Ctrl+Alt+U` (Windows/Linux) or `Cmd+Alt+U` (Mac)
 3. File uploads as `code.py` to the device
+
+**Upload with original filename**:
+1. Open a Python file
+2. Use command: `CircuitPython: Upload as filename`
+3. File keeps its original name (e.g., `main.py`, `sensor_test.py`)
 
 ### Manage Libraries
 
@@ -57,6 +65,8 @@ Libraries are downloaded from the official Adafruit bundle and cached for 1 week
 
 ### Other Commands
 
+- `CircuitPython: Upload as code.py` - Upload file as code.py (default)
+- `CircuitPython: Upload as filename` - Upload file keeping original name
 - `CircuitPython: Auto-detect Device` - Find and set device path
 - `CircuitPython: Set Device Path` - Manually set device path
 - `CircuitPython: Show Device Info` - Display device information (version, board, path)
@@ -66,6 +76,16 @@ Libraries are downloaded from the official Adafruit bundle and cached for 1 week
 VS Code settings:
 - `circuitpython-uploader.devicePath` - Path to CircuitPython device
 - `circuitpython-uploader.createBackup` - Create backup before upload (default: true)
+
+## Version History
+
+### v1.0.1
+- ✨ Added "Upload as filename" command to preserve original file names
+- 🔧 Improved backup logic - backups only created when overwriting existing files
+- 🧹 Refactored code to eliminate duplication between upload functions
+
+### v1.0.0
+- Initial release with basic upload and library management features
 
 ## Troubleshooting
 

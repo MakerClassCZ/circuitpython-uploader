@@ -2,12 +2,28 @@
   "name": "circuitpython-uploader",
   "displayName": "CircuitPython Uploader",
   "description": "Upload Python files to CircuitPython device with automatic library management",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "makerclass",
+  "author": {
+    "name": "Vladimír Smitka",
+    "url": "https://makerclass.cz"
+  },
+  "homepage": "https://github.com/MakerClassCZ/circuitpython-uploader",
+  "keywords": [
+    "circuitpython",
+    "embedded",
+    "raspberry-pi",
+    "adafruit",
+    "upload",
+    "python",
+    "iot",
+    "hardware"
+  ],
+  "icon": "icon.png",
   "engines": {
     "vscode": "^1.74.0"
   },
-  "categories": ["Other"],
+  "categories": ["Other", "Programming Languages"],
   "activationEvents": [
     "onLanguage:python"
   ],
@@ -21,6 +37,10 @@
       {
         "command": "circuitpython-uploader.upload",
         "title": "CircuitPython Uploader: Upload as code.py"
+      },
+      {
+        "command": "circuitpython-uploader.uploadAsFilename",
+        "title": "CircuitPython Uploader: Upload as filename"
       },
       {
         "command": "circuitpython-uploader.autoDetect",
@@ -67,11 +87,14 @@
   "devDependencies": {},
   "repository": {
     "type": "git",
-    "url": "https://github.com/makerclass/circuitpython-uploader.git"
+    "url": "https://github.com/MakerClassCZ/circuitpython-uploader.git"
   },
+  "license": "MIT",
+  "preview": false,
   "files": [
     "extension.js",
     "readme.md",
-    "LICENSE"
+    "LICENSE",
+    "icon.png"
   ]
 }

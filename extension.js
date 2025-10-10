@@ -50,47 +50,19 @@ function activate(context) {
 
     // Command for uploading file
     let uploadCmd = vscode.commands.registerCommand('circuitpython-uploader.upload', async () => {
+        await uploadFile('code.py');
+    });
+
+    // Command for uploading file with original filename
+    let uploadAsFilenameCmd = vscode.commands.registerCommand('circuitpython-uploader.uploadAsFilename', async () => {
         const editor = vscode.window.activeTextEditor;
-        
-        if (!editor || editor.document.languageId !== 'python') {
+        if (!editor) {
             vscode.window.showErrorMessage('Please open a Python file to upload');
             return;
         }
-
-        const config = vscode.workspace.getConfiguration('circuitpython-uploader');
-        let devicePath = config.get('devicePath');
         
-        // If no path configured, try to detect
-        if (!devicePath) {
-            devicePath = await selectDevice('Select target device:');
-            if (!devicePath) return;
-        }
-
-        // Check if path exists
-        if (!fs.existsSync(devicePath)) {
-            vscode.window.showErrorMessage(`Device path does not exist: ${devicePath}`);
-            return;
-        }
-
-        const targetPath = path.join(devicePath, 'code.py');
-        
-        try {
-            // Save current file first
-            await editor.document.save();
-            
-            // Create backup if enabled
-            if (config.get('createBackup', true) && fs.existsSync(targetPath)) {
-                await createBackup(targetPath);
-            }
-            
-            // Write file to device
-            fs.writeFileSync(targetPath, editor.document.getText(), 'utf8');
-            
-            vscode.window.showInformationMessage(`Uploaded to ${devicePath}`);
-            
-        } catch (error) {
-            vscode.window.showErrorMessage(`Upload failed: ${error.message}`);
-        }
+        const originalFilename = path.basename(editor.document.fileName);
+        await uploadFile(originalFilename);
     });
 
     // Command for fixing libraries
@@ -137,7 +109,55 @@ Device Path: ${devicePath}`;
         }
     });
 
-    context.subscriptions.push(setPathCmd, autoDetectCmd, uploadCmd, fixLibsCmd, uploadLibCmd, showInfoCmd);
+    context.subscriptions.push(setPathCmd, autoDetectCmd, uploadCmd, uploadAsFilenameCmd, fixLibsCmd, uploadLibCmd, showInfoCmd);
+}
+
+/**
+ * Upload file to CircuitPython device
+ * @param {string} targetFilename - Name of the file on the device (e.g., 'code.py' or original filename)
+ */
+async function uploadFile(targetFilename) {
+    const editor = vscode.window.activeTextEditor;
+    
+    if (!editor || editor.document.languageId !== 'python') {
+        vscode.window.showErrorMessage('Please open a Python file to upload');
+        return;
+    }
+
+    const config = vscode.workspace.getConfiguration('circuitpython-uploader');
+    let devicePath = config.get('devicePath');
+    
+    // If no path configured, try to detect
+    if (!devicePath) {
+        devicePath = await selectDevice('Select target device:');
+        if (!devicePath) return;
+    }
+
+    // Check if path exists
+    if (!fs.existsSync(devicePath)) {
+        vscode.window.showErrorMessage(`Device path does not exist: ${devicePath}`);
+        return;
+    }
+
+    const targetPath = path.join(devicePath, targetFilename);
+    
+    try {
+        // Save current file first
+        await editor.document.save();
+        
+        // Create backup if enabled and target file exists (will be overwritten)
+        if (config.get('createBackup', true) && fs.existsSync(targetPath)) {
+            await createBackup(targetPath);
+        }
+        
+        // Write file to device
+        fs.writeFileSync(targetPath, editor.document.getText(), 'utf8');
+        
+        vscode.window.showInformationMessage(`Uploaded as ${targetFilename} to ${devicePath}`);
+        
+    } catch (error) {
+        vscode.window.showErrorMessage(`Upload failed: ${error.message}`);
+    }
 }
 
 /**
