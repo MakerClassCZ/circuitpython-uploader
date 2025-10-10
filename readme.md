@@ -2,6 +2,10 @@
 
 VS Code extension for uploading code and managing libraries on CircuitPython devices.
 
+> **This extension was created as a tool for [MakerClass](https://makerclass.cz) courses** 🎓  
+> Follow me on [X (Twitter)](https://x.com/MakerClassCZ) for the latest tips and tricks in programming and electronics!  
+> *Note: The resources are primarily in Czech language*
+
 ## Features
 
 - 🚀 **Quick Upload** - Upload current Python file as `code.py` (Ctrl+Alt+U)
