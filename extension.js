@@ -321,6 +321,27 @@ const LIBRARY_DEPENDENCIES = {
 };
 
 /**
+ * Internal/built-in CircuitPython modules that should not be installed from the bundle.
+ */
+const INTERNAL_MODULES = new Set([
+    'adafruit_bus_device', 'adafruit_pixelbuf', 'aesio', 'alarm', 'analogbufio',
+    'analogio', 'array', 'atexit', 'audiobusio', 'audiocore', 'audiomixer',
+    'audiomp3', 'audiopwmio', 'binascii', 'bitbangio', 'bitmapfilter',
+    'bitmaptools', 'bitops', 'board', 'builtins', 'busdisplay', 'busio',
+    'codeop', 'collections', 'countio', 'digitalio', 'displayio',
+    'epaperdisplay', 'errno', 'floppyio', 'fontio', 'fourwire', 'framebufferio',
+    'getpass', 'gifio', 'hashlib', 'i2cdisplaybus', 'i2ctarget', 'imagecapture',
+    'io', 'jpegio', 'json', 'keypad', 'keypad_demux', 'locale', 'lvfontio',
+    'math', 'memorymap', 'microcontroller', 'msgpack', 'neopixel_write', 'nvm',
+    'onewireio', 'os', 'paralleldisplaybus', 'picodvi', 'pulseio', 'pwmio',
+    'qrio', 'rainbowio', 'random', 're', 'rgbmatrix', 'rotaryio', 'rp2pio',
+    'rtc', 'sdcardio', 'select', 'sharpdisplay', 'storage', 'struct',
+    'supervisor', 'synthio', 'sys', 'terminalio', 'tilepalettemapper', 'time',
+    'touchio', 'traceback', 'ulab', 'usb', 'usb_cdc', 'usb_hid', 'usb_host',
+    'usb_midi', 'usb_video', 'vectorio', 'warnings', 'watchdog', 'zlib'
+]);
+
+/**
  * Extract ZIP file using system tools
  */
 async function extractZip(zipPath, destDir) {
@@ -626,7 +647,9 @@ async function fixLibraries() {
         }
         
         const code = fs.readFileSync(codePath, 'utf8');
-        const libraries = parseImports(code);
+        const librariesAll = parseImports(code);
+        // Filter out built-in modules that must not be installed from the bundle
+        const libraries = librariesAll.filter(lib => !INTERNAL_MODULES.has(lib));
         
         if (libraries.length === 0) {
             vscode.window.showInformationMessage('No imports found in code.py');
