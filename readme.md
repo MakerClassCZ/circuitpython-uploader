@@ -83,6 +83,9 @@ VS Code settings:
 
 ## Version History
 
+### v1.0.2
+- ✅ Library fixer now ignores internal/built-in CircuitPython modules ("internal modules").
+
 ### v1.0.1
 - ✨ Added "Upload as filename" command to preserve original file names
 - 🔧 Improved backup logic - backups only created when overwriting existing files
