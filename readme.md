@@ -28,7 +28,7 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 
 ### VSIX (Recommended)
 
-1. Go to [Releases](https://github.com/your-username/circuitpython-uploader/releases)
+1. Go to [Releases](https://github.com/MakerClassCZ/circuitpython-uploader/releases)
 2. Download the latest `.vsix` file
 3. Open VS Code → Extensions (Ctrl+Shift+X)
 4. Click "..." → "Install from VSIX..." → Select the file
@@ -36,7 +36,7 @@ VS Code extension for uploading code and managing libraries on CircuitPython dev
 ### Manual (Alternative)
 
 1. Download this repository as ZIP
-2. Extract and rename folder to: `makerclass.circuitpython-uploader-1.0.1`
+2. Extract and rename folder to: `makerclass.circuitpython-uploader-{version}` (version e.g. 1.0.2)
 3. Copy to VS Code extensions directory:
    - Windows: `%USERPROFILE%\.vscode\extensions\`
    - macOS/Linux: `~/.vscode/extensions/`

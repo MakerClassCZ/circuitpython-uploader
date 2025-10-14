@@ -2,7 +2,7 @@
   "name": "circuitpython-uploader",
   "displayName": "CircuitPython Uploader",
   "description": "Upload Python files to CircuitPython device with automatic library management",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "makerclass",
   "author": {
     "name": "Vladimír Smitka",
@@ -17,7 +17,8 @@
     "upload",
     "python",
     "iot",
-    "hardware"
+    "hardware",
+    "microcontroller"
   ],
   "icon": "icon.png",
   "engines": {
@@ -88,6 +89,16 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/MakerClassCZ/circuitpython-uploader.git"
+  },
+
+  "bugs": {
+    "url": "https://github.com/MakerClassCZ/circuitpython-uploader/issues"
+  },
+  "qna": "marketplace",
+  
+  "galleryBanner": {
+    "color": "#E7EFF6",
+    "theme": "light"
   },
   "license": "MIT",
   "preview": false,
