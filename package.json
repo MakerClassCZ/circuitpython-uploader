@@ -95,6 +95,7 @@
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
+    "@serialport/binding-mock": "10.2.2",
     "esbuild": "0.28.2",
     "@vscode/vsce": "4.1.1",
     "ovsx": "1.4.0"
