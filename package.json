@@ -22,13 +22,17 @@
   ],
   "icon": "icon.png",
   "engines": {
-    "vscode": "^1.74.0"
+    "vscode": "^1.90.0"
   },
-  "categories": ["Other", "Programming Languages"],
-  "activationEvents": [
-    "onLanguage:python"
+  "categories": [
+    "Other",
+    "Programming Languages"
   ],
-  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:python",
+    "workspaceContains:**/code.py"
+  ],
+  "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
@@ -84,28 +88,35 @@
       }
     ]
   },
-  "scripts": {},
-  "devDependencies": {},
+  "scripts": {
+    "build": "node esbuild.js",
+    "test": "npm run build && node --test",
+    "package": "node scripts/package.js",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "@vscode/vsce": "4.1.1",
+    "ovsx": "1.4.0"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/MakerClassCZ/circuitpython-uploader.git"
   },
-
   "bugs": {
     "url": "https://github.com/MakerClassCZ/circuitpython-uploader/issues"
   },
   "qna": "marketplace",
-  
   "galleryBanner": {
     "color": "#E7EFF6",
     "theme": "light"
   },
   "license": "MIT",
   "preview": false,
-  "files": [
-    "extension.js",
-    "readme.md",
-    "LICENSE",
-    "icon.png"
-  ]
+  "extensionKind": [
+    "ui"
+  ],
+  "dependencies": {
+    "serialport": "13.0.0"
+  }
 }

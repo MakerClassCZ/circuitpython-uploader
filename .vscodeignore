@@ -1,0 +1,12 @@
+src/**
+test/**
+scripts/**
+esbuild.js
+.github/**
+.superpowers/**
+*.vsix
+marketplace-banner-test.html
+PUBLISHING.md
+node_modules/@serialport/bindings-cpp/prebuilds/android-*/**
+node_modules/@serialport/bindings-cpp/src/**
+node_modules/@serialport/bindings-cpp/build/**
