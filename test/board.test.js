@@ -126,65 +126,108 @@ test('disconnect while waiting stops polling', async (t) => {
   assert.deepStrictEqual(opened, ['COM3']);
 });
 
-test('open failure with busy is reported once and retried while still listed', async (t) => {
+const failWith = (kind) => {
+  const e = new Error(kind);
+  e.kind = kind;
+  return e;
+};
+
+async function poll(t, times) {
+  for (let i = 0; i < times; i++) {
+    t.mock.timers.tick(1000);
+    await flush();
+  }
+}
+
+test('short busy spell during reconnect: retried each poll, connects, no error', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let n = 0;
   const { board, setPorts, opened } = setup(async (path) => {
     n++;
     if (n === 1 || n >= 5) return fakeTransport(path);
-    const e = new Error('busy');
-    e.kind = 'busy';
-    throw e;
+    throw failWith('busy');
   });
   const errors = [];
   board.on('error', (e) => errors.push(e));
   await board.connect({ path: 'COM3', serialNumber: 'X' });
   board._transport.drop();
   setPorts([{ path: 'COM3', serialNumber: 'X' }]);
-  for (let i = 0; i < 3; i++) {
-    t.mock.timers.tick(1000);
-    await flush();
-  }
-  assert.strictEqual(errors.length, 1);
-  assert.strictEqual(errors[0].kind, 'busy');
-  assert.strictEqual(opened.length, 4, 'busy port retried each poll');
+  await poll(t, 3);
+  assert.strictEqual(opened.length, 4, 'retried each poll');
   assert.strictEqual(board.state, 'waiting');
-  t.mock.timers.tick(1000);
-  await flush();
+  await poll(t, 1);
   assert.strictEqual(board.state, 'connected');
-  assert.strictEqual(errors.length, 1);
+  assert.strictEqual(errors.length, 0);
   await board.disconnect();
 });
 
-test('non-busy open failure is reported once and not retried until the port reappears', async (t) => {
+test('transient missing twice then success: connected, no error', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let n = 0;
+  const { board, setPorts, opened } = setup(async (path) => {
+    n++;
+    if (n === 2 || n === 3) throw failWith('missing');
+    return fakeTransport(path);
+  });
+  const errors = [];
+  board.on('error', (e) => errors.push(e));
+  await board.connect({ path: 'COM3', serialNumber: 'X' });
+  board._transport.drop();
+  setPorts([{ path: 'COM3', serialNumber: 'X' }]);
+  await poll(t, 3);
+  assert.strictEqual(opened.length, 4);
+  assert.strictEqual(board.state, 'connected');
+  assert.strictEqual(errors.length, 0);
+  await board.disconnect();
+});
+
+test('persistent failure: one error after 5 polls, retries continue', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let n = 0;
   const { board, setPorts, opened } = setup(async (path) => {
     n++;
     if (n === 1) return fakeTransport(path);
-    const e = new Error('x');
-    e.kind = 'permission';
-    throw e;
+    throw failWith('other');
   });
   const errors = [];
   board.on('error', (e) => errors.push(e));
   await board.connect({ path: 'COM3', serialNumber: 'X' });
   board._transport.drop();
   setPorts([{ path: 'COM3', serialNumber: 'X' }]);
-  for (let i = 0; i < 3; i++) {
-    t.mock.timers.tick(1000);
-    await flush();
-  }
+  await poll(t, 4);
+  assert.strictEqual(errors.length, 0);
+  await poll(t, 1);
   assert.strictEqual(errors.length, 1);
-  assert.strictEqual(opened.length, 2);
-  setPorts([]);
-  t.mock.timers.tick(1000);
-  await flush();
+  assert.strictEqual(errors[0].kind, 'other');
+  assert.strictEqual(errors[0].port.path, 'COM3');
+  await poll(t, 3);
+  assert.strictEqual(errors.length, 1, 'reported once');
+  assert.strictEqual(opened.length, 9, 'still retried every poll');
+  assert.strictEqual(board.state, 'waiting');
+  await board.disconnect();
+});
+
+test('a poll without the port breaks the failure streak', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let n = 0;
+  const { board, setPorts } = setup(async (path) => {
+    n++;
+    if (n === 1) return fakeTransport(path);
+    throw failWith('other');
+  });
+  const errors = [];
+  board.on('error', (e) => errors.push(e));
+  await board.connect({ path: 'COM3', serialNumber: 'X' });
+  board._transport.drop();
   setPorts([{ path: 'COM3', serialNumber: 'X' }]);
-  t.mock.timers.tick(1000);
-  await flush();
-  assert.strictEqual(opened.length, 3);
-  assert.strictEqual(errors.length, 2);
+  await poll(t, 4);
+  setPorts([]);
+  await poll(t, 1);
+  setPorts([{ path: 'COM3', serialNumber: 'X' }]);
+  await poll(t, 4);
+  assert.strictEqual(errors.length, 0);
+  await poll(t, 1);
+  assert.strictEqual(errors.length, 1);
   await board.disconnect();
 });
 
@@ -192,32 +235,38 @@ test('first connect on a busy port waits, reports once, and connects when freed'
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let busy = true;
   const { board, setPorts, opened } = setup(async (path) => {
-    if (busy) {
-      const e = new Error('busy');
-      e.kind = 'busy';
-      throw e;
-    }
+    if (busy) throw failWith('busy');
     return fakeTransport(path);
   });
   const errors = [];
+  const states = [];
   board.on('error', (e) => errors.push(e));
+  board.on('state', (s, d) => states.push([s, d]));
   const port = { path: 'COM3', serialNumber: 'X' };
   await board.connect(port); // resolves
   assert.strictEqual(board.state, 'waiting');
+  assert.deepStrictEqual(states[states.length - 1], ['waiting', 'busy']);
   assert.strictEqual(errors.length, 1);
   assert.strictEqual(errors[0].kind, 'busy');
   assert.strictEqual(errors[0].port, port);
   setPorts([port]);
-  for (let i = 0; i < 2; i++) {
-    t.mock.timers.tick(1000);
-    await flush();
-  }
-  assert.strictEqual(errors.length, 1);
-  assert.strictEqual(opened.length, 3);
+  await poll(t, 7);
+  assert.strictEqual(errors.length, 1, 'not reported again after 5 polls');
+  assert.strictEqual(opened.length, 8);
   busy = false;
-  t.mock.timers.tick(1000);
-  await flush();
+  await poll(t, 1);
   assert.strictEqual(board.state, 'connected');
+  await board.disconnect();
+});
+
+test('waiting after a lost connection carries no busy detail', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { board, transports } = setup();
+  const states = [];
+  board.on('state', (s, d) => states.push([s, d]));
+  await board.connect({ path: 'COM3', serialNumber: 'X' });
+  transports[0].drop();
+  assert.deepStrictEqual(states[states.length - 1], ['waiting', undefined]);
   await board.disconnect();
 });
 

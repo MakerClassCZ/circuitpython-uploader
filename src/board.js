@@ -4,6 +4,8 @@ const { EventEmitter } = require('node:events');
 const { openSerial, listPorts } = require('./transport/serial');
 const { rankPorts } = require('./detect');
 
+const REPORT_AFTER = 5; // consecutive failed polls (≈5 s) before an open error is reported
+
 /**
  * Sole owner of the serial transport. Reconnects automatically when the
  * board disappears (reset, unplug) and comes back.
@@ -22,7 +24,8 @@ class BoardConnection extends EventEmitter {
     this._transport = null;
     this._timer = null;
     this._gen = 0; // bumped on every connect/disconnect; stale callbacks compare against it
-    this._failedOpen = false; // an open failure was already reported for this appearance
+    this._failCount = 0; // consecutive polls on which the listed port failed to open
+    this._reported = false; // an open error was already emitted for this waiting spell
   }
 
   get state() { return this._state; }
@@ -78,7 +81,8 @@ class BoardConnection extends EventEmitter {
     await this._closeTransport();
     if (gen !== this._gen) return;
     this._port = port;
-    this._failedOpen = false;
+    this._failCount = 0;
+    this._reported = false;
     this._setState('connecting');
     try {
       const ok = await this._attach(port, gen);
@@ -87,9 +91,8 @@ class BoardConnection extends EventEmitter {
       if (gen !== this._gen) throw err;
       if (err.kind === 'busy') {
         // Another program holds the port: keep the port and poll until it frees up.
-        this._failedOpen = true;
-        this._failedKind = 'busy';
-        this._setState('waiting');
+        this._reported = true;
+        this._setState('waiting', 'busy');
         this._schedule(gen);
         this._emitError(err, port);
         return;
@@ -123,7 +126,8 @@ class BoardConnection extends EventEmitter {
   _onLost(gen) {
     if (gen !== this._gen) return;
     this._transport = null;
-    this._failedOpen = false;
+    this._failCount = 0;
+    this._reported = false;
     this._setState('waiting');
     this._schedule(gen);
   }
@@ -150,22 +154,26 @@ class BoardConnection extends EventEmitter {
     if (gen !== this._gen) return;
 
     if (!found) {
-      this._failedOpen = false; // port gone: next appearance may be reported again
-    } else if (!this._failedOpen || this._failedKind === 'busy') {
-      // busy ports are retried every poll (reported only once); other failures wait for reappearance
-      const report = !this._failedOpen;
+      // port gone: the next appearance starts a new failure streak
+      this._failCount = 0;
+      this._reported = false;
+    } else {
+      // Retry every poll; report only a failure that lasts REPORT_AFTER polls, and only once.
       try {
         const ok = await this._attach(found, gen);
         if (!ok) return;
-        this._failedOpen = false;
+        this._failCount = 0;
+        this._reported = false;
         this._setState('connected');
         return;
       } catch (err) {
         if (gen !== this._gen) return;
-        this._failedOpen = true;
-        this._failedKind = err.kind;
+        this._failCount++;
         this._schedule(gen);
-        if (report) this._emitError(err, found);
+        if (!this._reported && this._failCount >= REPORT_AFTER) {
+          this._reported = true;
+          this._emitError(err, found);
+        }
         return;
       }
     }
