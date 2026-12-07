@@ -170,4 +170,4 @@ function pairBoard(drives, rankedPorts) {
     };
 }
 
-module.exports = { parseBootOut, readBootOut, findDrives, rankPorts, pairBoard };
+module.exports = { parseBootOut, readBootOut, findDrives, rankPorts, pairBoard, vidRank };

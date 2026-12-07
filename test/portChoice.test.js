@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { choosePort } = require('../src/portChoice');
+const { choosePort, describePort, portLists } = require('../src/portChoice');
 
 const cp = (path, serial, extra = {}) => ({
   path, vendorId: '239A', productId: '80F4', serialNumber: serial, manufacturer: 'Raspberry Pi', ...extra,
@@ -13,11 +13,31 @@ test('setting wins over several ports when that port is present', () => {
   assert.deepStrictEqual(r.candidates, []);
 });
 
-test('setting naming a port the reconnect logic cannot see is ignored', () => {
-  // unknown VID: BoardConnection only polls ranked ports, so it could never reconnect
-  const odd = { path: 'COM9', vendorId: 'FFFF' };
+test('setting naming a present port with an unknown VID is honoured', () => {
+  const odd = { path: 'COM9', vendorId: 'ffff', productId: '0001' };
   const r = choosePort({ setting: 'COM9', ports: [cp('COM4', 'A'), odd], drives: [] });
-  assert.strictEqual(r.port.path, 'COM4');
+  assert.strictEqual(r.port.path, 'COM9');
+  assert.deepStrictEqual(r.candidates, []);
+});
+
+test('describePort: manufacturer, else VID:PID in upper case', () => {
+  assert.strictEqual(describePort({ vendorId: '239A', productId: '80F4', manufacturer: 'Raspberry Pi' }), 'Raspberry Pi');
+  assert.strictEqual(describePort({ vendorId: '239a', productId: '80f4', manufacturer: 'Microsoft' }), '239A:80F4');
+  assert.strictEqual(describePort({ vendorId: 'ffff', productId: 'abcd', manufacturer: '' }), 'FFFF:ABCD');
+  assert.strictEqual(describePort({ vendorId: 'ffff', productId: 'abcd' }), 'FFFF:ABCD');
+});
+
+test('portLists: known ports ranked, other = unknown VIDs, no Bluetooth or sibling interfaces', () => {
+  const ports = [
+    { path: 'COM20', vendorId: 'ffff', productId: '0001' },
+    cp('COM4', 'A', { pnpId: 'USB\VID_239A&PID_80F4&MI_00\8&1A39&0&0000' }),
+    cp('COM5', 'A', { pnpId: 'USB\VID_239A&PID_80F4&MI_02\8&1A39&0&0002' }),
+    { path: 'COM3' }, // Bluetooth: no VID
+    { path: 'COM12', vendorId: '1234', productId: '5678', manufacturer: 'Microsoft' },
+  ];
+  const { known, other } = portLists(ports);
+  assert.deepStrictEqual(known.map(p => p.path), ['COM4']);
+  assert.deepStrictEqual(other.map(p => p.path), ['COM12', 'COM20']);
 });
 
 test('setting for a missing port falls back to automatic pairing', () => {

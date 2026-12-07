@@ -148,8 +148,9 @@ class BoardConnection extends EventEmitter {
     if (gen !== this._gen) return;
     let found = null;
     try {
-      const ports = this._rank(await this._list());
-      found = ports.find((p) => this._matches(p)) || null;
+      const listed = await this._list();
+      // a port picked by hand may have an unknown VID: then it is only in the raw list
+      found = this._rank(listed).find((p) => this._matches(p)) || listed.find((p) => this._matches(p)) || null;
     } catch { /* treat as nothing listed */ }
     if (gen !== this._gen) return;
 

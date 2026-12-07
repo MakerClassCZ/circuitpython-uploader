@@ -114,6 +114,33 @@ test('does not reconnect after disconnect()', async (t) => {
   await board.disconnect(); // safe twice
 });
 
+test('reconnects to a port with an unknown VID that the ranking leaves out', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const transports = [];
+  const opened = [];
+  let ports = [];
+  const { BoardConnection: B } = require('../src/board');
+  const board = new B({
+    open: async (path) => {
+      opened.push(path);
+      const tr = fakeTransport(path);
+      transports.push(tr);
+      return tr;
+    },
+    list: async () => ports,
+    rank: (list) => list.filter((p) => p.vendorId === '239A'),
+    pollMs: 1000,
+  });
+  await board.connect({ path: 'COM9', vendorId: 'FFFF', serialNumber: 'Z' });
+  transports[0].drop();
+  ports = [{ path: 'COM4', vendorId: '239A', serialNumber: 'A' }, { path: 'COM10', vendorId: 'FFFF', serialNumber: 'Z' }];
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.deepStrictEqual(opened, ['COM9', 'COM10']);
+  assert.strictEqual(board.state, 'connected');
+  await board.disconnect();
+});
+
 test('disconnect while waiting stops polling', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { board, transports, opened, setPorts } = setup();

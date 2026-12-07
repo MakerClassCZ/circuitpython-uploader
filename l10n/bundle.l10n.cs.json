@@ -18,6 +18,7 @@
   "Select the serial port of your board": "Vyberte sériový port své desky",
   "Automatic": "Automaticky",
   "Pick the board automatically": "Vybrat desku automaticky",
+  "Other serial ports": "Ostatní sériové porty",
   "Select target device:": "Vyberte cílové zařízení:",
   "Device path does not exist: {0}": "Cesta k zařízení neexistuje: {0}",
   "Uploaded as {0} to {1}": "Nahráno jako {0} na {1}",

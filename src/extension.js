@@ -5,10 +5,10 @@ const os = require('os');
 const https = require('https');
 const { exec } = require('child_process');
 const { promisify } = require('util');
-const { findDrives, readBootOut, rankPorts } = require('./detect');
+const { findDrives, readBootOut } = require('./detect');
 const { loadSerialport, listPorts } = require('./transport/serial');
 const { BoardConnection } = require('./board');
-const { choosePort } = require('./portChoice');
+const { choosePort, describePort, portLists } = require('./portChoice');
 const { createConsole } = require('./console');
 
 const execAsync = promisify(exec);
@@ -247,8 +247,9 @@ async function resolvePort() {
 /**
  * Show the console and connect it when it is not connected yet.
  * @param {boolean} preserveFocus keep the editor focused (after upload)
+ * @param {boolean} [quiet] after upload: no message when there is no port
  */
-async function openConsole(preserveFocus) {
+async function openConsole(preserveFocus, quiet = false) {
     if (!serialAvailable()) return;
     const b = getBoard();
     const show = () => {
@@ -263,7 +264,7 @@ async function openConsole(preserveFocus) {
         const port = await resolvePort();
         if (port === undefined) return;
         if (!port) {
-            showNoPort();
+            if (!quiet) showNoPort();
             return;
         }
         show();
@@ -283,18 +284,18 @@ async function openConsole(preserveFocus) {
 async function selectPortCommand() {
     if (!serialAvailable()) return;
     const config = vscode.workspace.getConfiguration(CONFIG);
-    // Only ports the reconnect logic can find again.
-    const ports = rankPorts(await listPorts());
-    if (!ports.length) {
+    const { known, other } = portLists(await listPorts());
+    if (!known.length && !other.length) {
         showNoPort();
         return;
     }
+    const item = (p) => ({ label: p.path, description: describePort(p), port: p });
     const auto = { label: vscode.l10n.t('Automatic'), description: vscode.l10n.t('Pick the board automatically'), port: null };
-    const items = [auto, ...ports.map(p => ({
-        label: p.path,
-        description: p.manufacturer || '',
-        port: p,
-    }))];
+    const items = [auto, ...known.map(item)];
+    if (other.length) {
+        items.push({ label: vscode.l10n.t('Other serial ports'), kind: vscode.QuickPickItemKind.Separator });
+        items.push(...other.map(item));
+    }
     const picked = await vscode.window.showQuickPick(items, {
         placeHolder: vscode.l10n.t('Select the serial port of your board')
     });
@@ -371,7 +372,7 @@ async function uploadFile(targetFilename) {
     }
 
     if (config.get('openConsoleOnUpload', true)) {
-        openConsole(true).catch((err) => console.error('Console failed:', err));
+        openConsole(true, true).catch((err) => console.error('Console failed:', err));
     }
 }
 
