@@ -144,7 +144,8 @@ function activate(context) {
     statusBar.tooltip = vscode.l10n.t('Open CircuitPython serial console');
     updateStatusBar();
     // Shown only for CircuitPython work: a CIRCUITPY drive, a code.py in the workspace, or console use.
-    findDrives().then((drives) => { if (drives.length) revealStatusBar(); }, () => {});
+    // findDrives() scans the drives synchronously: run it after activation returns.
+    setTimeout(() => findDrives().then((drives) => { if (drives.length) revealStatusBar(); }, () => {}), 0);
     vscode.workspace.findFiles('**/code.py', '**/node_modules/**', 1)
         .then((found) => { if (found.length) revealStatusBar(); }, () => {});
 
