@@ -33,35 +33,44 @@
     "workspaceContains:**/code.py"
   ],
   "main": "./dist/extension.js",
+  "l10n": "./l10n",
   "contributes": {
     "commands": [
       {
         "command": "circuitpython-uploader.setPath",
-        "title": "CircuitPython Uploader: Set Device Path"
+        "title": "%cmd.setPath%"
       },
       {
         "command": "circuitpython-uploader.upload",
-        "title": "CircuitPython Uploader: Upload as code.py"
+        "title": "%cmd.upload%"
       },
       {
         "command": "circuitpython-uploader.uploadAsFilename",
-        "title": "CircuitPython Uploader: Upload as filename"
+        "title": "%cmd.uploadAsFilename%"
       },
       {
         "command": "circuitpython-uploader.autoDetect",
-        "title": "CircuitPython Uploader: Auto-detect Device"
+        "title": "%cmd.autoDetect%"
       },
       {
         "command": "circuitpython-uploader.fixLibs",
-        "title": "CircuitPython Uploader: Fix Libraries"
+        "title": "%cmd.fixLibs%"
       },
       {
         "command": "circuitpython-uploader.uploadLib",
-        "title": "CircuitPython Uploader: Upload Library"
+        "title": "%cmd.uploadLib%"
       },
       {
         "command": "circuitpython-uploader.showInfo",
-        "title": "CircuitPython Uploader: Show Device Info"
+        "title": "%cmd.showInfo%"
+      },
+      {
+        "command": "circuitpython-uploader.openConsole",
+        "title": "%cmd.openConsole%"
+      },
+      {
+        "command": "circuitpython-uploader.selectPort",
+        "title": "%cmd.selectPort%"
       }
     ],
     "configuration": {
@@ -70,12 +79,24 @@
         "circuitpython-uploader.devicePath": {
           "type": "string",
           "default": "",
-          "description": "Path to CircuitPython device (e.g., D: on Windows, /mnt/circuitpy on Linux)"
+          "description": "%config.devicePath%",
+          "scope": "resource"
         },
         "circuitpython-uploader.createBackup": {
           "type": "boolean",
           "default": true,
-          "description": "Create backup of existing code.py before uploading"
+          "description": "%config.createBackup%"
+        },
+        "circuitpython-uploader.serialPort": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "%config.serialPort%"
+        },
+        "circuitpython-uploader.openConsoleOnUpload": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.openConsoleOnUpload%"
         }
       }
     },

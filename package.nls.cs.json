@@ -1,0 +1,15 @@
+{
+  "cmd.setPath": "CircuitPython Uploader: Nastavit cestu k zařízení",
+  "cmd.upload": "CircuitPython Uploader: Nahrát jako code.py",
+  "cmd.uploadAsFilename": "CircuitPython Uploader: Nahrát pod původním názvem",
+  "cmd.autoDetect": "CircuitPython Uploader: Najít zařízení automaticky",
+  "cmd.fixLibs": "CircuitPython Uploader: Doplnit knihovny",
+  "cmd.uploadLib": "CircuitPython Uploader: Nahrát knihovnu",
+  "cmd.showInfo": "CircuitPython Uploader: Zobrazit informace o zařízení",
+  "cmd.openConsole": "CircuitPython: Otevřít sériovou konzoli",
+  "cmd.selectPort": "CircuitPython: Vybrat sériový port",
+  "config.devicePath": "Cesta k zařízení s CircuitPythonem (např. D: ve Windows, /mnt/circuitpy v Linuxu)",
+  "config.createBackup": "Před nahráním zálohovat stávající code.py",
+  "config.serialPort": "Sériový port konzole desky (např. COM4, /dev/ttyACM0). Prázdné = automaticky.",
+  "config.openConsoleOnUpload": "Po nahrání souboru otevřít sériovou konzoli"
+}

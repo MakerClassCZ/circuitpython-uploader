@@ -6,8 +6,28 @@ const https = require('https');
 const { exec } = require('child_process');
 const { promisify } = require('util');
 const { findDrives, readBootOut } = require('./detect');
+const { loadSerialport, listPorts } = require('./transport/serial');
+const { BoardConnection } = require('./board');
+const { choosePort } = require('./portChoice');
+const { createConsole } = require('./console');
 
 const execAsync = promisify(exec);
+
+const CONFIG = 'circuitpython-uploader';
+
+let board = null;          // BoardConnection, created on first console use
+let consoleHandle = null;  // { terminal, dispose } while the console terminal exists
+let statusBar = null;
+let serialWarned = false;
+let connecting = null;     // in-flight port resolution + connect
+const uploadedFiles = new Map(); // name on the device -> local Uri, this session
+
+/** Settings are written to the workspace when one is open, else globally. */
+function configTarget() {
+    return vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length
+        ? vscode.ConfigurationTarget.Workspace
+        : vscode.ConfigurationTarget.Global;
+}
 
 /**
  * @param {vscode.ExtensionContext} context
@@ -17,35 +37,36 @@ function activate(context) {
 
     // Command for setting device path
     let setPathCmd = vscode.commands.registerCommand('circuitpython-uploader.setPath', async () => {
-        const config = vscode.workspace.getConfiguration('circuitpython-uploader');
+        const config = vscode.workspace.getConfiguration(CONFIG);
         const currentPath = config.get('devicePath') || '';
-        
+
         const newPath = await vscode.window.showInputBox({
-            prompt: 'Enter CircuitPython device path',
+            prompt: vscode.l10n.t('Enter CircuitPython device path'),
             placeHolder: os.platform() === 'win32' ? 'D:' : '/mnt/circuitpy',
             value: currentPath
         });
-        
+
         if (newPath !== undefined) {
-            await config.update('devicePath', newPath, vscode.ConfigurationTarget.Global);
-            vscode.window.showInformationMessage(`Device path set to: ${newPath}`);
+            await config.update('devicePath', newPath, configTarget());
+            vscode.window.showInformationMessage(vscode.l10n.t('Device path set to: {0}', newPath));
         }
     });
 
     // Command for auto-detecting device
     let autoDetectCmd = vscode.commands.registerCommand('circuitpython-uploader.autoDetect', async () => {
-        const selectedDevice = await selectDevice('Select CircuitPython device:', true);
+        const selectedDevice = await selectDevice(vscode.l10n.t('Select CircuitPython device:'), true);
         if (!selectedDevice) return;
-        
-        const config = vscode.workspace.getConfiguration('circuitpython-uploader');
-        await config.update('devicePath', selectedDevice.path, vscode.ConfigurationTarget.Global);
-        
+
+        const config = vscode.workspace.getConfiguration(CONFIG);
+        await config.update('devicePath', selectedDevice.path, configTarget());
+
         if (selectedDevice.info) {
-            vscode.window.showInformationMessage(
-                `Device set to: ${selectedDevice.info.board} (v${selectedDevice.info.version}) at ${selectedDevice.path}`
-            );
+            vscode.window.showInformationMessage(vscode.l10n.t(
+                'Device set to: {0} (v{1}) at {2}',
+                selectedDevice.info.board, selectedDevice.info.version, selectedDevice.path
+            ));
         } else {
-            vscode.window.showInformationMessage(`Device set to: ${selectedDevice.path}`);
+            vscode.window.showInformationMessage(vscode.l10n.t('Device set to: {0}', selectedDevice.path));
         }
     });
 
@@ -58,10 +79,10 @@ function activate(context) {
     let uploadAsFilenameCmd = vscode.commands.registerCommand('circuitpython-uploader.uploadAsFilename', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
-            vscode.window.showErrorMessage('Please open a Python file to upload');
+            vscode.window.showErrorMessage(vscode.l10n.t('Please open a Python file to upload'));
             return;
         }
-        
+
         const originalFilename = path.basename(editor.document.fileName);
         await uploadFile(originalFilename);
     });
@@ -78,39 +99,220 @@ function activate(context) {
 
     // Command for showing device info
     let showInfoCmd = vscode.commands.registerCommand('circuitpython-uploader.showInfo', async () => {
-        const config = vscode.workspace.getConfiguration('circuitpython-uploader');
+        const config = vscode.workspace.getConfiguration(CONFIG);
         let devicePath = config.get('devicePath');
-        
+
         if (!devicePath || !fs.existsSync(devicePath)) {
-            devicePath = await selectDevice('Select device to show info:');
+            devicePath = await selectDevice(vscode.l10n.t('Select device to show info:'));
             if (!devicePath) return;
         }
-        
+
         const info = readBootOut(devicePath);
-        
+
         if (info) {
             // Use Output Channel for cross-platform compatibility
             const outputChannel = vscode.window.createOutputChannel('CircuitPython Device Info');
             outputChannel.clear();
             outputChannel.show();
-            
-            const infoText = `CircuitPython Device Information
-Version: ${info.version}
-Board: ${info.board}
-Device Path: ${devicePath}`;
-            
-            outputChannel.appendLine(infoText);
-            
-            // Also show a quick notification
-            vscode.window.showInformationMessage(
-                `Device Info: ${info.board} (v${info.version}) - Check Output Panel for details`
+
+            const infoText = vscode.l10n.t(
+                'CircuitPython Device Information\nVersion: {0}\nBoard: {1}\nDevice Path: {2}',
+                info.version, info.board, devicePath
             );
+
+            outputChannel.appendLine(infoText);
+
+            // Also show a quick notification
+            vscode.window.showInformationMessage(vscode.l10n.t(
+                'Device Info: {0} (v{1}) - Check Output Panel for details', info.board, info.version
+            ));
         } else {
-            vscode.window.showWarningMessage(`No version info found at ${devicePath}`);
+            vscode.window.showWarningMessage(vscode.l10n.t('No version info found at {0}', devicePath));
         }
     });
 
-    context.subscriptions.push(setPathCmd, autoDetectCmd, uploadCmd, uploadAsFilenameCmd, fixLibsCmd, uploadLibCmd, showInfoCmd);
+    let openConsoleCmd = vscode.commands.registerCommand('circuitpython-uploader.openConsole', async () => {
+        await openConsole(false);
+    });
+
+    let selectPortCmd = vscode.commands.registerCommand('circuitpython-uploader.selectPort', async () => {
+        await selectPortCommand();
+    });
+
+    statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+    statusBar.command = 'circuitpython-uploader.openConsole';
+    statusBar.tooltip = vscode.l10n.t('Open CircuitPython serial console');
+    updateStatusBar();
+    statusBar.show();
+
+    const closeWatch = vscode.window.onDidCloseTerminal((t) => {
+        if (consoleHandle && t === consoleHandle.terminal) {
+            consoleHandle.dispose();
+            consoleHandle = null;
+            if (board) board.disconnect(); // free the port for other programs
+        }
+    });
+
+    context.subscriptions.push(setPathCmd, autoDetectCmd, uploadCmd, uploadAsFilenameCmd, fixLibsCmd, uploadLibCmd, showInfoCmd,
+        openConsoleCmd, selectPortCmd, statusBar, closeWatch);
+}
+
+/**
+ * True when the serial stack loaded; otherwise warns once per session.
+ */
+function serialAvailable() {
+    const { error } = loadSerialport();
+    if (!error) return true;
+    if (!serialWarned) {
+        serialWarned = true;
+        vscode.window.showWarningMessage(vscode.l10n.t(
+            'Serial console is unavailable: {0}. Uploading to the CIRCUITPY drive still works.', error.message
+        ));
+    }
+    return false;
+}
+
+function updateStatusBar() {
+    if (!statusBar) return;
+    statusBar.text = board && board.state === 'connected' && board.port
+        ? `$(plug) ${board.port.path}`
+        : '$(debug-disconnect) CircuitPython';
+}
+
+function showOpenError(err, port) {
+    const portPath = (err && err.port && err.port.path) || (port && port.path) || '';
+    switch (err && err.kind) {
+        case 'busy':
+            vscode.window.showWarningMessage(vscode.l10n.t(
+                'Port {0} is used by another program (Thonny, Mu, another VS Code window?). Close it and the console connects automatically.',
+                portPath
+            ));
+            break;
+        case 'permission':
+            vscode.window.showErrorMessage(vscode.l10n.t(
+                'No permission to open {0}. Run: sudo usermod -aG dialout $USER — then log out and back in.', portPath
+            ));
+            break;
+        case 'missing':
+            showNoPort();
+            break;
+        default:
+            vscode.window.showErrorMessage(vscode.l10n.t('Cannot open {0}: {1}', portPath, (err && err.message) || ''));
+    }
+}
+
+function showNoPort() {
+    vscode.window.showWarningMessage(vscode.l10n.t(
+        'No CircuitPython serial port found. Is the board connected with a data USB cable?'
+    ));
+}
+
+function getBoard() {
+    if (!board) {
+        board = new BoardConnection();
+        board.on('state', updateStatusBar);
+        board.on('error', (err) => showOpenError(err));
+    }
+    return board;
+}
+
+/** Local file for a traceback file name. */
+async function resolveFile(name) {
+    const base = path.posix.basename(String(name).replace(/\\/g, '/'));
+    const uploaded = uploadedFiles.get(base);
+    if (uploaded) return uploaded;
+    const found = await vscode.workspace.findFiles('**/' + base, '**/node_modules/**', 1);
+    return found.length ? found[0] : null;
+}
+
+/**
+ * Port to connect to: setting, pairing, or the user's pick (remembered).
+ * @returns {Promise<object|null|undefined>} undefined when the user cancelled the pick
+ */
+async function resolvePort() {
+    const config = vscode.workspace.getConfiguration(CONFIG);
+    const [ports, drives] = await Promise.all([listPorts(), findDrives()]);
+    const choice = choosePort({ setting: config.get('serialPort'), ports, drives });
+    if (choice.port || !choice.candidates.length) return choice.port;
+
+    const picked = await vscode.window.showQuickPick(
+        choice.candidates.map(c => ({ label: c.port.path, description: c.description, port: c.port })),
+        { placeHolder: vscode.l10n.t('Select the serial port of your board') }
+    );
+    if (!picked) return undefined;
+    await config.update('serialPort', picked.port.path, configTarget());
+    return picked.port;
+}
+
+/**
+ * Show the console and connect it when it is not connected yet.
+ * @param {boolean} preserveFocus keep the editor focused (after upload)
+ */
+async function openConsole(preserveFocus) {
+    if (!serialAvailable()) return;
+    const b = getBoard();
+    if (!consoleHandle) consoleHandle = createConsole(b, resolveFile);
+    consoleHandle.terminal.show(preserveFocus);
+    if (b.state !== 'disconnected' || connecting) return;
+
+    connecting = (async () => {
+        const port = await resolvePort();
+        if (port === undefined) return;
+        if (!port) {
+            showNoPort();
+            return;
+        }
+        try {
+            await b.connect(port);
+        } catch (err) {
+            showOpenError(err, port);
+        }
+    })();
+    try {
+        await connecting;
+    } finally {
+        connecting = null;
+    }
+}
+
+async function selectPortCommand() {
+    if (!serialAvailable()) return;
+    const config = vscode.workspace.getConfiguration(CONFIG);
+    const ports = await listPorts();
+    if (!ports.length) {
+        showNoPort();
+        return;
+    }
+    const auto = { label: vscode.l10n.t('Automatic'), description: vscode.l10n.t('Pick the board automatically'), port: null };
+    const items = [auto, ...ports.map(p => ({
+        label: p.path,
+        description: p.manufacturer || '',
+        port: p,
+    }))];
+    const picked = await vscode.window.showQuickPick(items, {
+        placeHolder: vscode.l10n.t('Select the serial port of your board')
+    });
+    if (!picked) return;
+    await config.update('serialPort', picked.port ? picked.port.path : '', configTarget());
+
+    // Reconnect an open console to the new choice.
+    if (consoleHandle && board) {
+        await board.disconnect();
+        await openConsole(false);
+    }
+}
+
+/**
+ * Write text to a file and flush it to the drive.
+ */
+function writeFileFlushed(targetPath, text) {
+    const fd = fs.openSync(targetPath, 'w');
+    try {
+        fs.writeSync(fd, Buffer.from(text, 'utf8'));
+        fs.fsyncSync(fd);
+    } finally {
+        fs.closeSync(fd);
+    }
 }
 
 /**
@@ -119,45 +321,51 @@ Device Path: ${devicePath}`;
  */
 async function uploadFile(targetFilename) {
     const editor = vscode.window.activeTextEditor;
-    
+
     if (!editor || editor.document.languageId !== 'python') {
-        vscode.window.showErrorMessage('Please open a Python file to upload');
+        vscode.window.showErrorMessage(vscode.l10n.t('Please open a Python file to upload'));
         return;
     }
 
-    const config = vscode.workspace.getConfiguration('circuitpython-uploader');
+    const config = vscode.workspace.getConfiguration(CONFIG);
     let devicePath = config.get('devicePath');
-    
+
     // If no path configured, try to detect
     if (!devicePath) {
-        devicePath = await selectDevice('Select target device:');
+        devicePath = await selectDevice(vscode.l10n.t('Select target device:'));
         if (!devicePath) return;
     }
 
     // Check if path exists
     if (!fs.existsSync(devicePath)) {
-        vscode.window.showErrorMessage(`Device path does not exist: ${devicePath}`);
+        vscode.window.showErrorMessage(vscode.l10n.t('Device path does not exist: {0}', devicePath));
         return;
     }
 
     const targetPath = path.join(devicePath, targetFilename);
-    
+
     try {
         // Save current file first
         await editor.document.save();
-        
+
         // Create backup if enabled and target file exists (will be overwritten)
         if (config.get('createBackup', true) && fs.existsSync(targetPath)) {
             await createBackup(targetPath);
         }
-        
+
         // Write file to device
-        fs.writeFileSync(targetPath, editor.document.getText(), 'utf8');
-        
-        vscode.window.showInformationMessage(`Uploaded as ${targetFilename} to ${devicePath}`);
-        
+        writeFileFlushed(targetPath, editor.document.getText());
+        uploadedFiles.set(targetFilename, editor.document.uri);
+
+        vscode.window.showInformationMessage(vscode.l10n.t('Uploaded as {0} to {1}', targetFilename, devicePath));
+
     } catch (error) {
-        vscode.window.showErrorMessage(`Upload failed: ${error.message}`);
+        vscode.window.showErrorMessage(vscode.l10n.t('Upload failed: {0}', error.message));
+        return;
+    }
+
+    if (config.get('openConsoleOnUpload', true)) {
+        openConsole(true).catch((err) => console.error('Console failed:', err));
     }
 }
 
@@ -166,12 +374,12 @@ async function uploadFile(targetFilename) {
  */
 async function selectDevice(placeHolder, returnDevice = false) {
     const devices = await findDrives();
-    
+
     if (devices.length === 0) {
-        vscode.window.showWarningMessage('No CircuitPython device detected.');
+        vscode.window.showWarningMessage(vscode.l10n.t('No CircuitPython device detected.'));
         return null;
     }
-    
+
     if (devices.length === 1) {
         if (returnDevice) {
             return devices[0];
@@ -179,7 +387,7 @@ async function selectDevice(placeHolder, returnDevice = false) {
             return devices[0].path;
         }
     }
-    
+
     // Multiple devices - ask user
     const items = devices.map(device => ({
         label: path.basename(device.path) || device.path,
@@ -188,15 +396,15 @@ async function selectDevice(placeHolder, returnDevice = false) {
         path: device.path,
         device: device
     }));
-    
+
     const selected = await vscode.window.showQuickPick(items, {
         placeHolder: placeHolder,
         matchOnDescription: true,
         matchOnDetail: true
     });
-    
+
     if (!selected) return null;
-    
+
     return returnDevice ? selected.device : selected.path;
 }
 
@@ -348,7 +556,7 @@ async function getBundle(cpVersion) {
     // Download matching bundle
     await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification,
-        title: `Downloading CircuitPython ${cpMajor}.x bundle...`,
+        title: vscode.l10n.t('Downloading CircuitPython {0}.x bundle...', cpMajor),
         cancellable: false
     }, async (progress) => {
         try {
@@ -364,18 +572,17 @@ async function getBundle(cpVersion) {
             
             if (!asset) {
                 throw new Error(
-                    `No bundle found for CircuitPython ${cpMajor}.x.\n` +
-                    `Please update to CircuitPython 9.x or newer for library management support.`
+                    vscode.l10n.t('No bundle found for CircuitPython {0}.x.\nPlease update to CircuitPython 9.x or newer for library management support.', cpMajor)
                 );
             }
             
-            progress.report({ message: `Downloading bundle...` });
+            progress.report({ message: vscode.l10n.t('Downloading bundle...') });
             
             // Download ZIP
             const zipPath = path.join(cacheDir, asset.name);
             await downloadFile(asset.browser_download_url, zipPath);
             
-            progress.report({ message: 'Extracting bundle...' });
+            progress.report({ message: vscode.l10n.t('Extracting bundle...') });
             
             // Extract ZIP
             await extractZip(zipPath, bundleDir);
@@ -541,21 +748,21 @@ async function fixLibraries() {
         const devicePath = config.get('devicePath');
         
         if (!devicePath || !fs.existsSync(devicePath)) {
-            vscode.window.showErrorMessage('Please set device path first');
+            vscode.window.showErrorMessage(vscode.l10n.t('Please set device path first'));
             return;
         }
         
         // Get device info
         const info = readBootOut(devicePath);
         if (!info) {
-            vscode.window.showErrorMessage('Cannot determine CircuitPython version');
+            vscode.window.showErrorMessage(vscode.l10n.t('Cannot determine CircuitPython version'));
             return;
         }
         
         // Read code.py
         const codePath = path.join(devicePath, 'code.py');
         if (!fs.existsSync(codePath)) {
-            vscode.window.showWarningMessage('No code.py found on device');
+            vscode.window.showWarningMessage(vscode.l10n.t('No code.py found on device'));
             return;
         }
         
@@ -565,7 +772,7 @@ async function fixLibraries() {
         const libraries = librariesAll.filter(lib => !INTERNAL_MODULES.has(lib));
         
         if (libraries.length === 0) {
-            vscode.window.showInformationMessage('No imports found in code.py');
+            vscode.window.showInformationMessage(vscode.l10n.t('No imports found in code.py'));
             return;
         }
         
@@ -585,11 +792,11 @@ async function fixLibraries() {
         
         await vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
-            title: 'Installing libraries...',
+            title: vscode.l10n.t('Installing libraries...'),
             cancellable: false
         }, async (progress) => {
             for (const lib of libraries) {
-                progress.report({ message: `Installing ${lib}...` });
+                progress.report({ message: vscode.l10n.t('Installing {0}...', lib) });
                 
                 if (installLibrary(lib, bundleLibPath, deviceLibPath)) {
                     installed.push(lib);
@@ -601,20 +808,20 @@ async function fixLibraries() {
         
         // Show results
         if (installed.length === 0 && notFound.length === 0) {
-            vscode.window.showInformationMessage('All libraries already installed');
+            vscode.window.showInformationMessage(vscode.l10n.t('All libraries already installed'));
         } else {
             let message = [];
             if (installed.length > 0) {
-                message.push(`✅ Installed: ${installed.join(', ')}`);
+                message.push('✅ ' + vscode.l10n.t('Installed: {0}', installed.join(', ')));
             }
             if (notFound.length > 0) {
-                message.push(`⚠️ Not in bundle: ${notFound.join(', ')}`);
+                message.push('⚠️ ' + vscode.l10n.t('Not in bundle: {0}', notFound.join(', ')));
             }
             vscode.window.showInformationMessage(message.join('\n'));
         }
         
     } catch (error) {
-        vscode.window.showErrorMessage(`Failed: ${error.message}`);
+        vscode.window.showErrorMessage(vscode.l10n.t('Failed: {0}', error.message));
     }
 }
 
@@ -628,23 +835,23 @@ async function uploadSingleLibrary() {
         let devicePath = config.get('devicePath');
         
         if (!devicePath || !fs.existsSync(devicePath)) {
-            vscode.window.showErrorMessage('Please set device path first');
+            vscode.window.showErrorMessage(vscode.l10n.t('Please set device path first'));
             return;
         }
         
         // Get device info
         const info = readBootOut(devicePath);
         if (!info) {
-            vscode.window.showErrorMessage('Cannot determine CircuitPython version');
+            vscode.window.showErrorMessage(vscode.l10n.t('Cannot determine CircuitPython version'));
             return;
         }
         
         // Ask for library name
         const libName = await vscode.window.showInputBox({
-            prompt: 'Enter library name',
-            placeHolder: 'e.g., adafruit_requests, adafruit_display_text',
+            prompt: vscode.l10n.t('Enter library name'),
+            placeHolder: vscode.l10n.t('e.g., adafruit_requests, adafruit_display_text'),
             validateInput: (value) => {
-                if (!value) return 'Library name required';
+                if (!value) return vscode.l10n.t('Library name required');
                 return null;
             }
         });
@@ -657,8 +864,7 @@ async function uploadSingleLibrary() {
             bundleDir = await getBundle(info.version);
         } catch (error) {
             vscode.window.showErrorMessage(
-                `Failed to download bundle: ${error.message}. ` +
-                `Check your internet connection or try clearing the cache.`
+                vscode.l10n.t('Failed to download bundle: {0}. Check your internet connection or try clearing the cache.', error.message)
             );
             return;
         }
@@ -666,7 +872,7 @@ async function uploadSingleLibrary() {
         const bundleLibPath = path.join(bundleDir, 'lib');
         
         if (!fs.existsSync(bundleLibPath)) {
-            vscode.window.showErrorMessage('Bundle lib folder not found');
+            vscode.window.showErrorMessage(vscode.l10n.t('Bundle lib folder not found'));
             return;
         }
         
@@ -674,7 +880,7 @@ async function uploadSingleLibrary() {
         const files = getLibraryFiles(libName, bundleLibPath);
         
         if (files.length === 0) {
-            vscode.window.showErrorMessage(`Library "${libName}" not found in bundle`);
+            vscode.window.showErrorMessage(vscode.l10n.t('Library "{0}" not found in bundle', libName));
             return;
         }
         
@@ -699,12 +905,13 @@ async function uploadSingleLibrary() {
         }
         
         vscode.window.showInformationMessage(
-            `Installed ${libName}` + 
-            (files.length > 1 ? ` with ${files.length - 1} dependencies` : '')
+            files.length > 1
+                ? vscode.l10n.t('Installed {0} with {1} dependencies', libName, files.length - 1)
+                : vscode.l10n.t('Installed {0}', libName)
         );
         
     } catch (error) {
-        vscode.window.showErrorMessage(`Failed to upload library: ${error.message}`);
+        vscode.window.showErrorMessage(vscode.l10n.t('Failed to upload library: {0}', error.message));
     }
 }
 
@@ -730,7 +937,15 @@ function copyDirectory(source, dest) {
     }
 }
 
-function deactivate() {}
+function deactivate() {
+    if (consoleHandle) consoleHandle.dispose();
+    consoleHandle = null;
+    if (statusBar) statusBar.dispose();
+    statusBar = null;
+    const b = board;
+    board = null;
+    return b ? b.disconnect() : undefined;
+}
 
 module.exports = {
     activate,
