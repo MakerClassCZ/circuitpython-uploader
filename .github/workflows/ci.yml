@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build:
+    # Tests, then the universal .vsix and one .vsix per platform.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          show-progress: false
+          fetch-depth: 1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: The tag is the extension's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          want="v$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "::error::tag $GITHUB_REF_NAME, package.json says $want"; exit 1; }
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: '*.vsix'
+          if-no-files-found: error
+
+  release:
+    # On a vX.Y.Z tag: a GitHub Release with the universal .vsix (the per-platform ones go to the stores).
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'MakerClassCZ/circuitpython-uploader'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "circuitpython-uploader-$version.vsix" --repo "$GITHUB_REPOSITORY" \
+            --title "CircuitPython Uploader $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md. Install this .vsix in VS Code (Extensions > ... > Install from VSIX), or get the extension from the Visual Studio Marketplace or Open VSX."
+
+  publish:
+    # On a vX.Y.Z tag: the per-platform .vsix files to the stores. Each store is skipped until it is set
+    # up: the variable VSCE_TRUSTED_PUBLISHING=true (Marketplace) and the secret OVSX_PAT (Open VSX).
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'MakerClassCZ/circuitpython-uploader'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MARKETPLACE: ${{ vars.VSCE_TRUSTED_PUBLISHING }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Visual Studio Marketplace
+        if: env.MARKETPLACE == 'true'
+        run: |
+          for f in circuitpython-uploader-*-*.vsix; do
+            npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$f"
+          done
+      - name: Open VSX
+        if: env.OVSX_PAT != ''
+        run: |
+          for f in circuitpython-uploader-*-*.vsix; do
+            npx --yes ovsx@1.4.0 publish "$f" -p "$OVSX_PAT"
+          done
+      - name: Nothing set up
+        if: env.MARKETPLACE != 'true' && env.OVSX_PAT == ''
+        run: echo "::warning::no store is set up; see PUBLISHING.md"
