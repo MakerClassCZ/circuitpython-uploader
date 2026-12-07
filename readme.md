@@ -45,15 +45,6 @@ Install **CircuitPython Uploader** from the Visual Studio Marketplace (Extension
 3. Open VS Code → Extensions (Ctrl+Shift+X)
 4. Click "..." → "Install from VSIX..." → Select the file
 
-### Manual (Alternative)
-
-1. Download this repository as ZIP
-2. Extract and rename folder to: `makerclass.circuitpython-uploader-{version}` (version e.g. 1.0.2)
-3. Copy to VS Code extensions directory:
-   - Windows: `%USERPROFILE%\.vscode\extensions\`
-   - macOS/Linux: `~/.vscode/extensions/`
-4. Restart VS Code
-
 ## Usage
 
 ### Upload Code
@@ -132,7 +123,7 @@ VS Code settings:
 
 - **Bundle not found**: Update to CircuitPython 9.x or newer
 - **Library not in bundle**: Check if it's a built-in module or needs manual installation  
-- **Port is busy**: another program (Thonny, Mu, `screen`, another VS Code window) holds the serial port. Close it and open the console again.
+- **Port is busy**: another program (Thonny, Mu, `screen`, another VS Code window) holds the serial port. Close it; the console connects by itself once the port is free.
 - **Permission denied on Linux**: add yourself to the `dialout` group (see Serial Console above).
 - **Serial console unavailable / native module message**: the serial module for your platform could not be loaded. Uploading still works. Install the platform-specific package from the Marketplace or Open VSX, or the universal `.vsix` from Releases; on Windows ARM64 and 32-bit ARM Linux support is best effort.
 - **Clear cache**: Delete `/tmp/circuitpy-bundle-cache` (contains all bundle versions)
