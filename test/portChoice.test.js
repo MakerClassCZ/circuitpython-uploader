@@ -7,11 +7,17 @@ const cp = (path, serial, extra = {}) => ({
 });
 const drive = (path, board) => ({ path, info: board ? { version: '10.0.3', board, boardId: null } : null });
 
-test('setting wins when that port is present, even with an unknown VID', () => {
+test('setting wins over several ports when that port is present', () => {
+  const r = choosePort({ setting: 'COM5', ports: [cp('COM4', 'A'), cp('COM5', 'B')], drives: [] });
+  assert.strictEqual(r.port.path, 'COM5');
+  assert.deepStrictEqual(r.candidates, []);
+});
+
+test('setting naming a port the reconnect logic cannot see is ignored', () => {
+  // unknown VID: BoardConnection only polls ranked ports, so it could never reconnect
   const odd = { path: 'COM9', vendorId: 'FFFF' };
   const r = choosePort({ setting: 'COM9', ports: [cp('COM4', 'A'), odd], drives: [] });
-  assert.strictEqual(r.port, odd);
-  assert.deepStrictEqual(r.candidates, []);
+  assert.strictEqual(r.port.path, 'COM4');
 });
 
 test('setting for a missing port falls back to automatic pairing', () => {

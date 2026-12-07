@@ -10,11 +10,12 @@ const { rankPorts, pairBoard } = require('./detect');
  *   port set: connect to it; candidates non-empty: let the user pick; both empty: no port found.
  */
 function choosePort({ setting, ports, drives }) {
+  // Only ranked ports: BoardConnection polls rankPorts() to reconnect.
+  const ranked = rankPorts(ports);
   if (setting) {
-    const hit = ports.find(p => p.path === setting);
+    const hit = ranked.find(p => p.path === setting);
     if (hit) return { port: hit, drive: null, candidates: [] };
   }
-  const ranked = rankPorts(ports);
   const pair = pairBoard(drives, ranked);
   if (!pair.ambiguous) return { port: pair.port, drive: pair.drive, candidates: [] };
   // ambiguous only because of several drives: the port itself is clear

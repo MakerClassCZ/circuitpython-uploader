@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { exec } = require('child_process');
 const { promisify } = require('util');
-const { findDrives, readBootOut } = require('./detect');
+const { findDrives, readBootOut, rankPorts } = require('./detect');
 const { loadSerialport, listPorts } = require('./transport/serial');
 const { BoardConnection } = require('./board');
 const { choosePort } = require('./portChoice');
@@ -251,8 +251,12 @@ async function resolvePort() {
 async function openConsole(preserveFocus) {
     if (!serialAvailable()) return;
     const b = getBoard();
-    if (!consoleHandle) consoleHandle = createConsole(b, resolveFile);
-    consoleHandle.terminal.show(preserveFocus);
+    const show = () => {
+        if (!consoleHandle) consoleHandle = createConsole(b, resolveFile);
+        consoleHandle.terminal.show(preserveFocus);
+    };
+    // An existing console is shown at once; a new one only when there is a port for it.
+    if (consoleHandle || b.state !== 'disconnected') show();
     if (b.state !== 'disconnected' || connecting) return;
 
     connecting = (async () => {
@@ -262,6 +266,7 @@ async function openConsole(preserveFocus) {
             showNoPort();
             return;
         }
+        show();
         try {
             await b.connect(port);
         } catch (err) {
@@ -278,7 +283,8 @@ async function openConsole(preserveFocus) {
 async function selectPortCommand() {
     if (!serialAvailable()) return;
     const config = vscode.workspace.getConfiguration(CONFIG);
-    const ports = await listPorts();
+    // Only ports the reconnect logic can find again.
+    const ports = rankPorts(await listPorts());
     if (!ports.length) {
         showNoPort();
         return;
