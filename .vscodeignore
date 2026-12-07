@@ -5,6 +5,7 @@ esbuild.js
 .github/**
 .superpowers/**
 *.vsix
+.gitignore
 marketplace-banner-test.html
 PUBLISHING.md
 node_modules/@serialport/bindings-cpp/prebuilds/android-*/**

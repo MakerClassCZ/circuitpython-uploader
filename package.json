@@ -139,6 +139,8 @@
     "ui"
   ],
   "dependencies": {
+    "@serialport/bindings-cpp": "13.0.0",
+    "@serialport/stream": "13.0.0",
     "serialport": "13.0.0"
   }
 }
