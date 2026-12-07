@@ -32,10 +32,13 @@ function createConsole(board, resolveFile) {
 
     const onData = (buf) => write(decoder.decode(buf, { stream: true }));
 
-    const onState = (state) => {
+    const onState = (state, detail) => {
         if (state === 'connected') {
             decoder = new TextDecoder('utf-8');
             separator(vscode.l10n.t('--- connected {0} ---', board.port ? board.port.path : ''));
+        } else if (state === 'waiting' && detail === 'busy') {
+            // first connect found the port held by another program
+            separator(vscode.l10n.t('--- waiting for port {0}… ---', board.port ? board.port.path : ''));
         } else if (state === 'waiting') {
             separator(vscode.l10n.t('--- disconnected, waiting for the board… ---'));
         } else if (state === 'disconnected') {

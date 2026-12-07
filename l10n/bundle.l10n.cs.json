@@ -48,6 +48,7 @@
   "Failed to upload library: {0}": "Knihovnu se nepodařilo nahrát: {0}",
   "--- connected {0} ---": "--- připojeno {0} ---",
   "--- disconnected, waiting for the board… ---": "--- odpojeno, čekám na desku… ---",
+  "--- waiting for port {0}… ---": "--- čekám na port {0}… ---",
   "--- disconnected ---": "--- odpojeno ---",
   "Open {0} at line {1}": "Otevřít {0} na řádku {1}",
   "File {0} was not found in the workspace.": "Soubor {0} nebyl v pracovním prostoru nalezen."
