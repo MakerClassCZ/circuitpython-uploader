@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     # Tests, then the universal .vsix and one .vsix per platform.
@@ -34,6 +37,7 @@ jobs:
 
   release:
     # On a vX.Y.Z tag: a GitHub Release with the universal .vsix (the per-platform ones go to the stores).
+    # A rerun replaces the file on the existing release.
     if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'MakerClassCZ/circuitpython-uploader'
     needs: build
     runs-on: ubuntu-latest
@@ -47,14 +51,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "circuitpython-uploader-$version.vsix" --repo "$GITHUB_REPOSITORY" \
-            --title "CircuitPython Uploader $GITHUB_REF_NAME" \
-            --notes "See CHANGELOG.md. Install this .vsix in VS Code (Extensions > ... > Install from VSIX), or get the extension from the Visual Studio Marketplace or Open VSX."
+          file="circuitpython-uploader-${GITHUB_REF_NAME#v}.vsix"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$file" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$file" --repo "$GITHUB_REPOSITORY" \
+              --title "CircuitPython Uploader $GITHUB_REF_NAME" \
+              --notes "See CHANGELOG.md. Install this .vsix in VS Code (Extensions > ... > Install from VSIX), or get the extension from the Visual Studio Marketplace or Open VSX."
+          fi
 
   publish:
-    # On a vX.Y.Z tag: the per-platform .vsix files to the stores. Each store is skipped until it is set
-    # up: the variable VSCE_TRUSTED_PUBLISHING=true (Marketplace) and the secret OVSX_PAT (Open VSX).
+    # On a vX.Y.Z tag: the per-platform .vsix files to the stores, then the universal one as the fallback
+    # for other platforms. Versions already in a store are skipped, so a rerun is safe. Each store is
+    # skipped until it is set up: the variable VSCE_TRUSTED_PUBLISHING=true (Marketplace) and the secret
+    # OVSX_PAT (Open VSX).
     if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'MakerClassCZ/circuitpython-uploader'
     needs: build
     runs-on: ubuntu-latest
@@ -75,14 +85,14 @@ jobs:
       - name: Visual Studio Marketplace
         if: env.MARKETPLACE == 'true'
         run: |
-          for f in circuitpython-uploader-*-*.vsix; do
-            npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$f"
+          for f in circuitpython-uploader-*-*.vsix "circuitpython-uploader-${GITHUB_REF_NAME#v}.vsix"; do
+            npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "$f"
           done
       - name: Open VSX
         if: env.OVSX_PAT != ''
         run: |
-          for f in circuitpython-uploader-*-*.vsix; do
-            npx --yes ovsx@1.4.0 publish "$f" -p "$OVSX_PAT"
+          for f in circuitpython-uploader-*-*.vsix "circuitpython-uploader-${GITHUB_REF_NAME#v}.vsix"; do
+            npx --yes ovsx@1.4.0 publish "$f" -p "$OVSX_PAT" --skip-duplicate
           done
       - name: Nothing set up
         if: env.MARKETPLACE != 'true' && env.OVSX_PAT == ''

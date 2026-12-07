@@ -4,8 +4,8 @@ The `build` job of `.github/workflows/ci.yml` runs the tests and packages the un
 plus one per platform on every push and pull request. A tag `vX.Y.Z` (X.Y.Z = `version` in
 package.json, checked) makes two more jobs run: `release` attaches the universal `.vsix` to a
 GitHub Release, and `publish` sends the per-platform `.vsix` files to the Visual Studio
-Marketplace and to Open VSX. Each store is skipped until it is set up, so the tag is harmless
-before then.
+Marketplace and to Open VSX, then the universal one as the fallback for platforms without their
+own package. Each store is skipped until it is set up, so the tag is harmless before then.
 
 ## One-time setup
 
@@ -44,7 +44,9 @@ tokens for all organizations were retired on 2026-12-01, so there is no `VSCE_PA
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`.
 4. Approve the `marketplace` environment in the workflow run.
 
-The Marketplace refuses a version it already has: every publish needs a new version.
+Rerunning the workflow for the same tag is safe: both stores skip packages they already have
+(`--skip-duplicate`) and the release step replaces the `.vsix` on the existing GitHub Release.
+A changed package, though, needs a new version: the stores never replace a published one.
 
 ## By hand
 
