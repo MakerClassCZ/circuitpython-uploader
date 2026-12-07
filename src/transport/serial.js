@@ -84,12 +84,28 @@ async function openSerial(path, { baudRate = 115200 } = {}) {
     throw err;
   }
 
+  // 'close' and 'error' (failed write, failed close after unplug) both end the transport;
+  // listeners hear about it exactly once.
+  let ended = false;
+  let endErr;
+  const closeCbs = [];
+  const end = (err) => {
+    if (ended) return;
+    ended = true;
+    endErr = err || undefined;
+    if (port.isOpen) port.close(() => {});
+    for (const cb of closeCbs.splice(0)) cb(endErr);
+  };
+  port.on('close', end);
+  port.on('error', end);
+
   return {
     path,
     write: (data) => call(port, 'write', data),
     onData: (cb) => port.on('data', cb),
     onClose: (cb) => {
-      port.on('close', (err) => cb(err || undefined));
+      if (ended) cb(endErr);
+      else closeCbs.push(cb);
     },
     close: () => (port.isOpen ? call(port, 'close') : Promise.resolve()),
   };

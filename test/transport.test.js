@@ -60,3 +60,113 @@ test('openSerial rejects with classified kind', async () => {
     serial._resetForTests();
   }
 });
+
+// Fake binding port whose write/close can fail and which can be "unplugged" (pending read rejects).
+function fakeBinding({ failWrite = false, failClose = false } = {}) {
+  const ports = [];
+  return {
+    ports,
+    list: async () => [],
+    open: async (opts) => {
+      let isOpen = true;
+      let readReject = null;
+      const p = {
+        get isOpen() { return isOpen; },
+        openOptions: opts,
+        set: async () => {},
+        read: () => new Promise((resolve, reject) => { readReject = reject; }),
+        write: async () => { if (failWrite) throw new Error('write failed'); },
+        close: async () => {
+          if (failClose) throw new Error('close failed');
+          isOpen = false;
+          if (readReject) { const e = new Error('canceled'); e.canceled = true; readReject(e); }
+        },
+        drain: async () => {},
+        flush: async () => {},
+        update: async () => {},
+        get: async () => ({}),
+        getBaudRate: async () => ({ baudRate: 115200 }),
+        unplug() { readReject(new Error('device gone')); },
+      };
+      ports.push(p);
+      return p;
+    },
+  };
+}
+
+// Collects uncaught exceptions and unhandled rejections during fn().
+async function strayErrors(fn) {
+  const stray = [];
+  const onErr = (e) => stray.push(e);
+  process.on('uncaughtException', onErr);
+  process.on('unhandledRejection', onErr);
+  try {
+    await fn();
+    await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    process.off('uncaughtException', onErr);
+    process.off('unhandledRejection', onErr);
+  }
+  return stray;
+}
+
+test('a failed write rejects, fires onClose once with an error, and throws nothing stray', async () => {
+  const binding = fakeBinding({ failWrite: true });
+  serial._setBindingForTests(binding);
+  try {
+    const closes = [];
+    let writeErr = null;
+    const stray = await strayErrors(async () => {
+      const t = await serial.openSerial('COM5');
+      t.onData(() => {});
+      t.onClose((err) => closes.push(err));
+      await t.write('x').catch((e) => { writeErr = e; });
+    });
+    assert.deepStrictEqual(stray, []);
+    assert.ok(writeErr, 'write rejected');
+    assert.strictEqual(closes.length, 1);
+    assert.ok(closes[0] instanceof Error);
+  } finally {
+    serial._resetForTests();
+  }
+});
+
+test('unplug with a failing close still fires onClose once, with no unhandled rejection', async () => {
+  const binding = fakeBinding({ failClose: true });
+  serial._setBindingForTests(binding);
+  try {
+    const closes = [];
+    const stray = await strayErrors(async () => {
+      const t = await serial.openSerial('COM5');
+      t.onData(() => {});
+      t.onClose((err) => closes.push(err));
+      await new Promise((r) => setTimeout(r, 10));
+      binding.ports[0].unplug();
+    });
+    assert.deepStrictEqual(stray, []);
+    assert.strictEqual(closes.length, 1);
+    assert.strictEqual(closes[0].message, 'close failed');
+  } finally {
+    serial._resetForTests();
+  }
+});
+
+test('plain unplug fires onClose once with the disconnect error', async () => {
+  const binding = fakeBinding();
+  serial._setBindingForTests(binding);
+  try {
+    const closes = [];
+    const stray = await strayErrors(async () => {
+      const t = await serial.openSerial('COM5');
+      t.onData(() => {});
+      t.onClose((err) => closes.push(err));
+      await new Promise((r) => setTimeout(r, 10));
+      binding.ports[0].unplug();
+    });
+    assert.deepStrictEqual(stray, []);
+    assert.strictEqual(closes.length, 1);
+    assert.ok(closes[0] && closes[0].disconnected);
+  } finally {
+    serial._resetForTests();
+  }
+});
