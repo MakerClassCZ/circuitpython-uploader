@@ -143,7 +143,10 @@ function activate(context) {
     statusBar.command = 'circuitpython-uploader.openConsole';
     statusBar.tooltip = vscode.l10n.t('Open CircuitPython serial console');
     updateStatusBar();
-    statusBar.show();
+    // Shown only for CircuitPython work: a CIRCUITPY drive, a code.py in the workspace, or console use.
+    findDrives().then((drives) => { if (drives.length) revealStatusBar(); }, () => {});
+    vscode.workspace.findFiles('**/code.py', '**/node_modules/**', 1)
+        .then((found) => { if (found.length) revealStatusBar(); }, () => {});
 
     const closeWatch = vscode.window.onDidCloseTerminal((t) => {
         if (consoleHandle && t === consoleHandle.terminal) {
@@ -170,6 +173,10 @@ function serialAvailable() {
         ));
     }
     return false;
+}
+
+function revealStatusBar() {
+    if (statusBar) statusBar.show();
 }
 
 function updateStatusBar() {
@@ -250,6 +257,7 @@ async function resolvePort() {
  * @param {boolean} [quiet] after upload: no message when there is no port
  */
 async function openConsole(preserveFocus, quiet = false) {
+    revealStatusBar();
     if (!serialAvailable()) return;
     const b = getBoard();
     const show = () => {
@@ -282,6 +290,7 @@ async function openConsole(preserveFocus, quiet = false) {
 }
 
 async function selectPortCommand() {
+    revealStatusBar();
     if (!serialAvailable()) return;
     const config = vscode.workspace.getConfiguration(CONFIG);
     const { known, other } = portLists(await listPorts());
@@ -327,6 +336,7 @@ function writeFileFlushed(targetPath, text) {
  * @param {string} targetFilename - Name of the file on the device (e.g., 'code.py' or original filename)
  */
 async function uploadFile(targetFilename) {
+    revealStatusBar();
     const editor = vscode.window.activeTextEditor;
 
     if (!editor || editor.document.languageId !== 'python') {
