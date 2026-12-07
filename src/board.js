@@ -84,10 +84,18 @@ class BoardConnection extends EventEmitter {
       const ok = await this._attach(port, gen);
       if (!ok) return;
     } catch (err) {
-      if (gen === this._gen) {
-        this._port = null;
-        this._setState('disconnected');
+      if (gen !== this._gen) throw err;
+      if (err.kind === 'busy') {
+        // Another program holds the port: keep the port and poll until it frees up.
+        this._failedOpen = true;
+        this._failedKind = 'busy';
+        this._setState('waiting');
+        this._schedule(gen);
+        this._emitError(err, port);
+        return;
       }
+      this._port = null;
+      this._setState('disconnected');
       throw err;
     }
     this._setState('connected');
@@ -105,6 +113,11 @@ class BoardConnection extends EventEmitter {
     await this._closeTransport();
     this._port = null;
     if (this._state !== 'disconnected') this._setState('disconnected');
+  }
+
+  _emitError(err, port) {
+    if (!err.port) err.port = port;
+    if (this.listenerCount('error') > 0) this.emit('error', err);
   }
 
   _onLost(gen) {
@@ -138,16 +151,22 @@ class BoardConnection extends EventEmitter {
 
     if (!found) {
       this._failedOpen = false; // port gone: next appearance may be reported again
-    } else if (!this._failedOpen) {
+    } else if (!this._failedOpen || this._failedKind === 'busy') {
+      // busy ports are retried every poll (reported only once); other failures wait for reappearance
+      const report = !this._failedOpen;
       try {
         const ok = await this._attach(found, gen);
         if (!ok) return;
+        this._failedOpen = false;
         this._setState('connected');
         return;
       } catch (err) {
         if (gen !== this._gen) return;
         this._failedOpen = true;
-        this.emit('error', err);
+        this._failedKind = err.kind;
+        this._schedule(gen);
+        if (report) this._emitError(err, found);
+        return;
       }
     }
     this._schedule(gen);
