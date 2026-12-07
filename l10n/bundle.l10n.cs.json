@@ -17,7 +17,7 @@
   "No CircuitPython serial port found. Is the board connected with a data USB cable?": "Nenalezen žádný sériový port CircuitPythonu. Je deska připojená datovým USB kabelem?",
   "Select the serial port of your board": "Vyberte sériový port své desky",
   "Automatic": "Automaticky",
-  "Pick the board automatically": "Desku vybrat automaticky",
+  "Pick the board automatically": "Vybrat desku automaticky",
   "Select target device:": "Vyberte cílové zařízení:",
   "Device path does not exist: {0}": "Cesta k zařízení neexistuje: {0}",
   "Uploaded as {0} to {1}": "Nahráno jako {0} na {1}",
