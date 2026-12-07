@@ -5,6 +5,7 @@ const os = require('os');
 const https = require('https');
 const { exec } = require('child_process');
 const { promisify } = require('util');
+const { findDrives, readBootOut } = require('./detect');
 
 const execAsync = promisify(exec);
 
@@ -85,7 +86,7 @@ function activate(context) {
             if (!devicePath) return;
         }
         
-        const info = getCircuitPythonInfo(devicePath);
+        const info = readBootOut(devicePath);
         
         if (info) {
             // Use Output Channel for cross-platform compatibility
@@ -164,7 +165,7 @@ async function uploadFile(targetFilename) {
  * Select device from detected devices
  */
 async function selectDevice(placeHolder, returnDevice = false) {
-    const devices = await detectCircuitPythonDevices();
+    const devices = await findDrives();
     
     if (devices.length === 0) {
         vscode.window.showWarningMessage('No CircuitPython device detected.');
@@ -197,94 +198,6 @@ async function selectDevice(placeHolder, returnDevice = false) {
     if (!selected) return null;
     
     return returnDevice ? selected.device : selected.path;
-}
-
-/**
- * Get CircuitPython version info from boot_out.txt
- */
-function getCircuitPythonInfo(devicePath) {
-    try {
-        const bootOutPath = path.join(devicePath, 'boot_out.txt');
-        if (!fs.existsSync(bootOutPath)) {
-            return null;
-        }
-        
-        const content = fs.readFileSync(bootOutPath, 'utf8');
-        const firstLine = content.split('\n')[0];
-        if (!firstLine) return null;
-        
-        // Extract version - look for CircuitPython followed by version number
-        const versionMatch = firstLine.match(/CircuitPython\s+([\d.]+)/i);
-        
-        // Extract board - text after semicolon
-        const boardMatch = firstLine.match(/;\s*([^;]+?)(?:\s+with\s+|$)/);
-        
-        return {
-            version: versionMatch ? versionMatch[1] : 'Unknown',
-            board: boardMatch ? boardMatch[1].trim() : 'Unknown board'
-        };
-    } catch (error) {
-        return null;
-    }
-}
-
-/**
- * Detect CircuitPython devices
- * @returns {Promise<Array<{path: string, info?: {version: string, board: string}}>>} Array of device objects
- */
-async function detectCircuitPythonDevices() {
-    const platform = os.platform();
-    let searchPaths = [];
-    
-    if (platform === 'win32') {
-        // Windows - check drive letters
-        'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach(drive => {
-            const drivePath = `${drive}:`;
-            if (fs.existsSync(drivePath)) {
-                searchPaths.push(drivePath);
-            }
-        });
-    } else if (platform === 'darwin') {
-        // macOS
-        const volumesPath = '/Volumes';
-        if (fs.existsSync(volumesPath)) {
-            fs.readdirSync(volumesPath).forEach(volume => {
-                searchPaths.push(path.join(volumesPath, volume));
-            });
-        }
-    } else {
-        // Linux - simplified to most common paths
-        const mediaPath = path.join('/media', os.userInfo().username);
-        if (fs.existsSync(mediaPath)) {
-            fs.readdirSync(mediaPath).forEach(mount => {
-                searchPaths.push(path.join(mediaPath, mount));
-            });
-        }
-    }
-    
-    // Find CircuitPython devices
-    const devices = [];
-    
-    for (const devicePath of searchPaths) {
-        try {
-            const files = fs.readdirSync(devicePath);
-            // Simple check for CircuitPython indicators
-            const hasCodePy = files.includes('code.py') || files.includes('main.py');
-            const hasBootOut = files.includes('boot_out.txt');
-            
-            if (hasCodePy || hasBootOut) {
-                const info = getCircuitPythonInfo(devicePath);
-                devices.push({
-                    path: devicePath,
-                    info: info
-                });
-            }
-        } catch (error) {
-            continue;
-        }
-    }
-    
-    return devices;
 }
 
 /**
@@ -633,7 +546,7 @@ async function fixLibraries() {
         }
         
         // Get device info
-        const info = getCircuitPythonInfo(devicePath);
+        const info = readBootOut(devicePath);
         if (!info) {
             vscode.window.showErrorMessage('Cannot determine CircuitPython version');
             return;
@@ -720,7 +633,7 @@ async function uploadSingleLibrary() {
         }
         
         // Get device info
-        const info = getCircuitPythonInfo(devicePath);
+        const info = readBootOut(devicePath);
         if (!info) {
             vscode.window.showErrorMessage('Cannot determine CircuitPython version');
             return;
