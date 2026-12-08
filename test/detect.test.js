@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseBootOut, rankPorts, pairBoard, parseParentPrefixes, portSerial, matchDrives } = require('../src/detect');
+const { releasesLines, parseBootOut, rankPorts, pairBoard, parseParentPrefixes, portSerial, matchDrives } = require('../src/detect');
 
 const win = (path, mi, serial, vid = '239A', pid = '811E') => ({
   path,
@@ -144,4 +144,14 @@ test('matchDrives pairs each drive with the port of the same UID', () => {
   ];
   const m = matchDrives(drives, [s3, jam], prefixes);
   assert.deepStrictEqual([...m].map(([d, p]) => [d, p.path]), [['E:', 'COM4'], ['M:', '/dev/ttyACM1']]);
+});
+
+test('releasesLines: bridges and 303A:1001 yes, CircuitPython native USB no', () => {
+  assert.strictEqual(releasesLines({ vendorId: '303a', productId: '1001' }), true);
+  assert.strictEqual(releasesLines({ vendorId: '1A86', productId: '7523' }), true);
+  assert.strictEqual(releasesLines({ vendorId: '10C4', productId: 'EA60' }), true);
+  assert.strictEqual(releasesLines({ vendorId: '303A', productId: '7003' }), false);
+  assert.strictEqual(releasesLines({ vendorId: '239A', productId: '811E' }), false);
+  assert.strictEqual(releasesLines({ vendorId: '2E8A', productId: '000C' }), false);
+  assert.strictEqual(releasesLines({}), false);
 });

@@ -3,6 +3,8 @@
 ## 1.1.0
 
 - Serial console: command "Open Serial Console", port selection ("Select Serial Port", setting `circuitpython-uploader.serialPort`), status bar item.
+- With several boards connected, the console finds the port of the drive by the board UID.
+- ESP32 USB-Serial/JTAG and USB-serial bridges are opened with DTR and RTS released, so the console does not leave the board in the bootloader.
 - Clickable traceback lines open the file and line.
 - Automatic reconnect after the board resets.
 - Console opens after upload; turn off with `circuitpython-uploader.openConsoleOnUpload`.

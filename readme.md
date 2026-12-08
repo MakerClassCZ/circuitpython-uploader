@@ -142,6 +142,7 @@ Run by the maintainer before tagging a release. Test on Windows, macOS and Linux
 - [ ] Raspberry Pi Pico W: drive upload and console
 - [ ] ESP32-S3, native USB: drive upload and console
 - [ ] ESP32-C3, USB-Serial/JTAG: console
+- [x] ESP32-C3 with the built-in USB-Serial/JTAG (303A:1001): opening and closing the console repeatedly keeps CircuitPython running (QT Py ESP32-C3, Windows, 2026-12-08).
 - [ ] ESP32-C3 with a CH340 or CP2102 bridge: opening the console must NOT reset the board into the bootloader. After Ctrl-D the console shows the normal banner.
 - [ ] Reconnect after a reset (unplug/replug or Ctrl-D) without reopening the console
 - [ ] Busy port: open the same port in Thonny and check the busy-port message

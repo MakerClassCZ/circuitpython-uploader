@@ -89,6 +89,18 @@ async function findDrives() {
     return devices;
 }
 
+/**
+ * Ports to open with DTR and RTS released: USB-serial bridges (CH340, CP210x, FTDI)
+ * and the ESP32 USB-Serial/JTAG (303A:1001). On those the two lines drive reset and
+ * the boot strap; asserting them on open and dropping them on close leaves an
+ * ESP32-C3 in the ROM bootloader (measured on QT Py ESP32-C3, Windows).
+ */
+function releasesLines(port) {
+    const vid = String((port && port.vendorId) || '').toUpperCase();
+    const pid = String((port && port.productId) || '').toUpperCase();
+    return BRIDGE_VIDS.includes(vid) || (vid === '303A' && pid === '1001');
+}
+
 function vidRank(vid) {
     if (CIRCUITPYTHON_VIDS.includes(vid)) return 0;
     if (vid === RASPBERRY_PI_VID) return 1;
@@ -248,6 +260,6 @@ async function readParentPrefixes(ports, platform = os.platform()) {
 }
 
 module.exports = {
-    parseBootOut, readBootOut, findDrives, rankPorts, pairBoard, vidRank,
+    parseBootOut, readBootOut, findDrives, rankPorts, pairBoard, vidRank, releasesLines,
     parseParentPrefixes, portSerial, matchDrives, readParentPrefixes,
 };

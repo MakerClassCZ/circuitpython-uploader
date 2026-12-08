@@ -51,6 +51,37 @@ test('openSerial sets DTR+RTS once and passes data through', async () => {
   }
 });
 
+test('openSerial with lines released: hupcl off, DTR+RTS cleared once', async () => {
+  MockBinding.reset();
+  MockBinding.createPort('/dev/C3', { echo: true, record: true });
+  const setCalls = [];
+  const openOpts = [];
+  const origOpen = MockBinding.open.bind(MockBinding);
+  const binding = Object.assign(Object.create(MockBinding), {
+    async open(opts) {
+      openOpts.push(opts);
+      const p = await origOpen(opts);
+      const origSet = p.set.bind(p);
+      p.set = (o) => {
+        setCalls.push(o);
+        return origSet(o);
+      };
+      return p;
+    },
+  });
+  serial._setBindingForTests(binding);
+  try {
+    const t = await serial.openSerial('/dev/C3', { lines: 'released' });
+    assert.strictEqual(openOpts[0].hupcl, false);
+    assert.strictEqual(setCalls.length, 1);
+    assert.strictEqual(setCalls[0].dtr, false);
+    assert.strictEqual(setCalls[0].rts, false);
+    await t.close();
+  } finally {
+    serial._resetForTests();
+  }
+});
+
 test('openSerial rejects with classified kind', async () => {
   MockBinding.reset();
   serial._setBindingForTests(MockBinding);

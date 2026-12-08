@@ -2,7 +2,7 @@
 
 const { EventEmitter } = require('node:events');
 const { openSerial, listPorts } = require('./transport/serial');
-const { rankPorts } = require('./detect');
+const { rankPorts, releasesLines } = require('./detect');
 
 const REPORT_AFTER = 5; // consecutive failed polls (≈5 s) before an open error is reported
 
@@ -54,7 +54,10 @@ class BoardConnection extends EventEmitter {
   async _attach(port, gen) {
     let transport;
     try {
-      transport = await this._open(port.path, { baudRate: 115200 });
+      transport = await this._open(port.path, {
+        baudRate: 115200,
+        lines: releasesLines(port) ? 'released' : 'asserted',
+      });
     } catch (err) {
       if (err && !err.kind) err.kind = 'other';
       throw err;

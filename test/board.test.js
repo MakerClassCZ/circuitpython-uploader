@@ -62,6 +62,18 @@ test('emits data from the transport', async () => {
   await board.disconnect();
 });
 
+test('opens bridges and ESP32 USB-Serial/JTAG with lines released, native USB asserted', async () => {
+  const seen = [];
+  const { board } = setup(async (path, opts) => { seen.push([path, opts.lines]); return fakeTransport(path); });
+  await board.connect({ path: 'COM53', vendorId: '303a', productId: '1001' });
+  await board.disconnect();
+  await board.connect({ path: 'COM8', vendorId: '1A86', productId: '7523' });
+  await board.disconnect();
+  await board.connect({ path: 'COM4', vendorId: '239A', productId: '811E' });
+  await board.disconnect();
+  assert.deepStrictEqual(seen, [['COM53', 'released'], ['COM8', 'released'], ['COM4', 'asserted']]);
+});
+
 test('reconnects to same serialNumber on a new path', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { board, transports, opened, setPorts } = setup();

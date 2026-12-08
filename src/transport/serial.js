@@ -63,20 +63,24 @@ function call(port, method, ...args) {
 }
 
 /**
- * Open a serial port, assert DTR+RTS in one call.
+ * Open a serial port and set DTR+RTS in one call.
+ * lines 'asserted' (native USB CDC: CircuitPython needs DTR to see a terminal) or
+ * 'released' (bridges and ESP32 USB-Serial/JTAG: the lines reset the chip; hupcl off
+ * so closing does not toggle them).
  * @returns {Promise<{write: Function, onData: Function, onClose: Function, close: Function, path: string}>}
  */
-async function openSerial(path, { baudRate = 115200 } = {}) {
+async function openSerial(path, { baudRate = 115200, lines = 'asserted' } = {}) {
+  const on = lines !== 'released';
   const { mod, error } = loadSerialport();
   const binding = getBinding();
   if (!binding) throw error || new Error('serialport is unavailable');
   const SerialPortStream = mod ? mod.SerialPortStream : require('@serialport/stream').SerialPortStream;
 
-  const port = new SerialPortStream({ binding, path, baudRate, autoOpen: false, hupcl: true });
+  const port = new SerialPortStream({ binding, path, baudRate, autoOpen: false, hupcl: on });
   try {
     await call(port, 'open');
     await new Promise((resolve, reject) => {
-      port.set({ dtr: true, rts: true }, (err) => (err ? reject(err) : resolve()));
+      port.set({ dtr: on, rts: on }, (err) => (err ? reject(err) : resolve()));
     });
   } catch (err) {
     if (port.isOpen) port.close(() => {});
