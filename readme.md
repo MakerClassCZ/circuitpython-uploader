@@ -56,24 +56,24 @@ Install **CircuitPython Uploader** from the Visual Studio Marketplace (Extension
 
 **Upload with original filename**:
 1. Open a Python file
-2. Use command: `CircuitPython: Upload as filename`
+2. Use command: `CircuitPython Uploader: Upload as filename`
 3. File keeps its original name (e.g., `main.py`, `sensor_test.py`)
 
 ### Manage Libraries
 
 **Fix Libraries** - Automatically install all libraries imported in code.py:
-- Command: `CircuitPython: Fix Libraries`
+- Command: `CircuitPython Uploader: Fix Libraries`
 
 **Upload Library** - Install a specific library:
-- Command: `CircuitPython: Upload Library`
+- Command: `CircuitPython Uploader: Upload Library`
 - Enter library name when prompted
 
 Libraries are downloaded from the official Adafruit bundle and cached for 1 week.
 
 ### Serial Console
 
-- `CircuitPython: Open Serial Console` - open the console for the board's serial port (also opens after an upload)
-- `CircuitPython: Select Serial Port` - choose the port when several boards are connected; the choice is remembered per workspace
+- `CircuitPython Uploader: Open Serial Console` - open the console for the board's serial port (also opens after an upload)
+- `CircuitPython Uploader: Select Serial Port` - choose the port when several boards are connected; the choice is remembered per workspace
 
 Click a traceback line (`File "code.py", line 12`) to jump to it. After a reset the console reconnects by itself.
 
@@ -82,12 +82,12 @@ Click a traceback line (`File "code.py", line 12`) to jump to it. After a reset 
 
 ### Other Commands
 
-- `CircuitPython: Upload as code.py` - Upload file as code.py (default)
-- `CircuitPython: Upload as filename` - Upload file keeping original name
-- `CircuitPython: Auto-detect Device` - Find and set device path
-- `CircuitPython: Set Device Path` - Manually set device path
-- `CircuitPython: Show Device Info` - Display device information (version, board, path)
-- `CircuitPython: Open Serial Console` / `CircuitPython: Select Serial Port` - see above
+- `CircuitPython Uploader: Upload as code.py` - Upload file as code.py (default)
+- `CircuitPython Uploader: Upload as filename` - Upload file keeping original name
+- `CircuitPython Uploader: Auto-detect Device` - Find and set device path
+- `CircuitPython Uploader: Set Device Path` - Manually set device path
+- `CircuitPython Uploader: Show Device Info` - Display device information (version, board, path)
+- `CircuitPython Uploader: Open Serial Console` / `CircuitPython Uploader: Select Serial Port` - see above
 
 ## Configuration
 

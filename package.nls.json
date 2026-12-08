@@ -1,15 +1,16 @@
 {
-  "cmd.setPath": "CircuitPython Uploader: Set Device Path",
-  "cmd.upload": "CircuitPython Uploader: Upload as code.py",
-  "cmd.uploadAsFilename": "CircuitPython Uploader: Upload as filename",
-  "cmd.autoDetect": "CircuitPython Uploader: Auto-detect Device",
-  "cmd.fixLibs": "CircuitPython Uploader: Fix Libraries",
-  "cmd.uploadLib": "CircuitPython Uploader: Upload Library",
-  "cmd.showInfo": "CircuitPython Uploader: Show Device Info",
-  "cmd.openConsole": "CircuitPython: Open Serial Console",
-  "cmd.selectPort": "CircuitPython: Select Serial Port",
+  "cmd.setPath": "Set Device Path",
+  "cmd.upload": "Upload as code.py",
+  "cmd.uploadAsFilename": "Upload as filename",
+  "cmd.autoDetect": "Auto-detect Device",
+  "cmd.fixLibs": "Fix Libraries",
+  "cmd.uploadLib": "Upload Library",
+  "cmd.showInfo": "Show Device Info",
+  "cmd.openConsole": "Open Serial Console",
+  "cmd.selectPort": "Select Serial Port",
   "config.devicePath": "Path to CircuitPython device (e.g., D: on Windows, /mnt/circuitpy on Linux)",
   "config.createBackup": "Create backup of existing code.py before uploading",
   "config.serialPort": "Serial port of the board's console (e.g., COM4, /dev/ttyACM0). Empty = automatic.",
-  "config.openConsoleOnUpload": "Open the serial console after uploading a file"
+  "config.openConsoleOnUpload": "Open the serial console after uploading a file",
+  "category": "CircuitPython Uploader"
 }

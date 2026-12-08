@@ -38,39 +38,48 @@
     "commands": [
       {
         "command": "circuitpython-uploader.setPath",
-        "title": "%cmd.setPath%"
+        "title": "%cmd.setPath%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.upload",
-        "title": "%cmd.upload%"
+        "title": "%cmd.upload%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.uploadAsFilename",
-        "title": "%cmd.uploadAsFilename%"
+        "title": "%cmd.uploadAsFilename%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.autoDetect",
-        "title": "%cmd.autoDetect%"
+        "title": "%cmd.autoDetect%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.fixLibs",
-        "title": "%cmd.fixLibs%"
+        "title": "%cmd.fixLibs%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.uploadLib",
-        "title": "%cmd.uploadLib%"
+        "title": "%cmd.uploadLib%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.showInfo",
-        "title": "%cmd.showInfo%"
+        "title": "%cmd.showInfo%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.openConsole",
-        "title": "%cmd.openConsole%"
+        "title": "%cmd.openConsole%",
+        "category": "%category%"
       },
       {
         "command": "circuitpython-uploader.selectPort",
-        "title": "%cmd.selectPort%"
+        "title": "%cmd.selectPort%",
+        "category": "%category%"
       }
     ],
     "configuration": {
