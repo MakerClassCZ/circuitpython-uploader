@@ -83,3 +83,31 @@ test('no known port: nothing to connect to', () => {
   assert.strictEqual(r.port, null);
   assert.deepStrictEqual(r.candidates, []);
 });
+
+test('the drive the code goes to selects its UID-matched port among several', () => {
+  const a = cp('COM4', 'A'), b = cp('COM5', 'B');
+  const drives = [drive('E:', 'Feather'), drive('M:', 'Fruit Jam')];
+  const matches = new Map([['E:', a], ['M:', b]]);
+  const r = choosePort({ setting: '', ports: [a, b], drives, matches, drive: 'M:' });
+  assert.strictEqual(r.port.path, 'COM5');
+  assert.strictEqual(r.drive, 'M:');
+});
+
+test('a single drive with a matched port wins even with other ports present', () => {
+  const a = cp('COM4', 'A'), b = cp('COM5', 'B');
+  const r = choosePort({ setting: '', ports: [a, b], drives: [drive('E:', 'Feather')], matches: new Map([['E:', b]]) });
+  assert.strictEqual(r.port.path, 'COM5');
+});
+
+test('setting still wins over a UID match', () => {
+  const a = cp('COM4', 'A'), b = cp('COM5', 'B');
+  const r = choosePort({ setting: 'COM4', ports: [a, b], drives: [drive('E:', 'Feather')], matches: new Map([['E:', b]]), drive: 'E:' });
+  assert.strictEqual(r.port.path, 'COM4');
+});
+
+test('candidates name the board of a matched drive', () => {
+  const a = cp('COM4', 'A', { manufacturer: 'Microsoft' }), b = cp('COM5', 'B', { manufacturer: 'Microsoft' });
+  const drives = [drive('E:', 'Adafruit Feather ESP32-S3 TFT'), drive('F:')];
+  const r = choosePort({ setting: '', ports: [a, b], drives, matches: new Map([['E:', a]]), drive: 'F:' });
+  assert.deepStrictEqual(r.candidates.map(c => c.description), ['Adafruit Feather ESP32-S3 TFT (E:)', '239A:80F4']);
+});

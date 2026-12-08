@@ -20,11 +20,13 @@ function parseBootOut(text) {
     // Extract board - text after semicolon
     const boardMatch = firstLine.match(/;\s*([^;]+?)(?:\s+with\s+|$)/);
     const idMatch = String(text).match(/^Board ID:\s*(\S+)/im);
+    const uidMatch = String(text).match(/^UID:\s*([0-9A-F]+)/im);
 
     return {
         version: versionMatch ? versionMatch[1] : 'Unknown',
         board: boardMatch ? boardMatch[1].trim() : 'Unknown board',
-        boardId: idMatch ? idMatch[1] : null
+        boardId: idMatch ? idMatch[1] : null,
+        uid: uidMatch ? uidMatch[1].toUpperCase() : null
     };
 }
 
@@ -170,4 +172,82 @@ function pairBoard(drives, rankedPorts) {
     };
 }
 
-module.exports = { parseBootOut, readBootOut, findDrives, rankPorts, pairBoard, vidRank };
+// --- Drive <-> port pairing by USB serial number ----------------------------
+// CircuitPython uses the chip UID (boot_out.txt "UID:") as the USB serial number.
+// macOS and Linux report it as the port's serialNumber. Windows reports the
+// interface instance id instead ("8&1A392482&0&0000"); its prefix is the
+// ParentIdPrefix of the parent device key Enum\USB\VID_x&PID_y\<serial>.
+
+/**
+ * Parse `reg query ...\Enum\USB\VID_x&PID_y /s /v ParentIdPrefix` output.
+ * @returns {Map<string, string>} lower-case ParentIdPrefix -> upper-case device serial
+ */
+function parseParentPrefixes(text) {
+    const map = new Map();
+    let serial = null;
+    for (const line of String(text || '').split(/\r?\n/)) {
+        if (/^HKEY_/i.test(line)) {
+            const m = /\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\([^\\]+)$/i.exec(line.trim());
+            serial = m ? m[1].toUpperCase() : null;
+            continue;
+        }
+        const v = /^\s+ParentIdPrefix\s+REG_SZ\s+(\S+)/i.exec(line);
+        if (v && serial) map.set(v[1].toLowerCase(), serial);
+    }
+    return map;
+}
+
+/** USB serial number of the device a port belongs to, or null. */
+function portSerial(port, prefixes) {
+    const m = /^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}(&MI_[0-9A-F]{2})?\\(.+)$/i.exec(port.pnpId || '');
+    if (m) {
+        if (!m[1]) return m[2].toUpperCase(); // not composite: the instance id is the serial
+        const prefix = m[2].replace(/&[^&]+$/, '').toLowerCase();
+        return (prefixes && prefixes.get(prefix)) || null;
+    }
+    return port.serialNumber ? String(port.serialNumber).toUpperCase() : null;
+}
+
+/**
+ * Pair drives with ports by UID.
+ * @returns {Map<string, object>} drive path -> port
+ */
+function matchDrives(drives, ports, prefixes) {
+    const result = new Map();
+    for (const d of drives || []) {
+        const uid = d.info && d.info.uid;
+        if (!uid) continue;
+        const port = (ports || []).find(p => portSerial(p, prefixes) === uid);
+        if (port) result.set(d.path, port);
+    }
+    return result;
+}
+
+/**
+ * Windows only: ParentIdPrefix map for the VID/PID pairs of the given ports.
+ * @returns {Promise<Map<string, string>>}
+ */
+async function readParentPrefixes(ports, platform = os.platform()) {
+    const map = new Map();
+    if (platform !== 'win32') return map;
+    const { execFile } = require('child_process');
+    const ids = new Set();
+    for (const p of ports || []) {
+        const m = /^USB\\(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})&MI_/i.exec(p.pnpId || '');
+        if (m) ids.add(m[1].toUpperCase());
+    }
+    await Promise.all([...ids].map(id => new Promise(resolve => {
+        const key = 'HKLM\\SYSTEM\\CurrentControlSet\\Enum\\USB\\' + id;
+        execFile('reg', ['query', key, '/s', '/v', 'ParentIdPrefix'], { timeout: 3000, windowsHide: true },
+            (err, stdout) => {
+                if (!err) for (const [k, v] of parseParentPrefixes(stdout)) map.set(k, v);
+                resolve();
+            });
+    })));
+    return map;
+}
+
+module.exports = {
+    parseBootOut, readBootOut, findDrives, rankPorts, pairBoard, vidRank,
+    parseParentPrefixes, portSerial, matchDrives, readParentPrefixes,
+};

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseBootOut, rankPorts, pairBoard } = require('../src/detect');
+const { parseBootOut, rankPorts, pairBoard, parseParentPrefixes, portSerial, matchDrives } = require('../src/detect');
 
 const win = (path, mi, serial, vid = '239A', pid = '811E') => ({
   path,
@@ -17,7 +17,14 @@ test('parseBootOut reads version, board and board id', () => {
     version: '10.0.3',
     board: 'Raspberry Pi Pico W',
     boardId: 'raspberry_pi_pico_w',
+    uid: null,
   });
+});
+
+test('parseBootOut reads the UID', () => {
+  const text = 'Adafruit CircuitPython 11.0.0 on 2026-12-06; Adafruit Feather ESP32-S3 TFT with ESP32S3\r\n'
+    + 'Board ID:adafruit_feather_esp32s3_tft\r\narchitecture:xtensawin\r\nUID:f412fa596ad4\r\nMAC:F4:12:FA:59:6A:D4\r\n';
+  assert.strictEqual(parseBootOut(text).uid, 'F412FA596AD4');
 });
 
 test('parseBootOut without board id, and empty input', () => {
@@ -98,4 +105,43 @@ test('pairBoard is ambiguous with several ports or several drives', () => {
 
 test('pairBoard with nothing is not ambiguous', () => {
   assert.deepStrictEqual(pairBoard([], []), { drive: null, port: null, ambiguous: false });
+});
+
+const REG = [
+  '',
+  'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Enum\\USB\\VID_239A&PID_811E\\F412FA596AD4',
+  '    ParentIdPrefix    REG_SZ    8&1a392482&0',
+  '',
+  'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Enum\\USB\\VID_239A&PID_811E&MI_02\\8&1a392482&0&0002',
+  '    ParentIdPrefix    REG_SZ    9&2cd63963&0',
+  '',
+  'Konec hledání: nalezeno shod: 2.',
+].join('\r\n');
+
+test('parseParentPrefixes maps the parent prefix to the device serial, not interface keys', () => {
+  const m = parseParentPrefixes(REG);
+  assert.strictEqual(m.get('8&1a392482&0'), 'F412FA596AD4');
+  assert.strictEqual(m.size, 1);
+});
+
+test('portSerial: Windows composite via prefix, non-composite instance id, POSIX serialNumber', () => {
+  const prefixes = parseParentPrefixes(REG);
+  assert.strictEqual(portSerial(win('COM4', '00', '8&1A392482&0&0000'), prefixes), 'F412FA596AD4');
+  assert.strictEqual(portSerial(win('COM9', '00', '8&FFFF&0&0000'), prefixes), null);
+  assert.strictEqual(portSerial({ pnpId: 'USB\\VID_1A86&PID_7523\\5&ABC&0&2' }, prefixes), '5&ABC&0&2');
+  assert.strictEqual(portSerial({ path: '/dev/ttyACM0', serialNumber: 'f412fa596ad4' }), 'F412FA596AD4');
+});
+
+test('matchDrives pairs each drive with the port of the same UID', () => {
+  const prefixes = parseParentPrefixes(REG);
+  const s3 = win('COM4', '00', '8&1A392482&0&0000');
+  const jam = { path: '/dev/ttyACM1', serialNumber: '934CB63F793C3E39' };
+  const drives = [
+    { path: 'E:', info: { uid: 'F412FA596AD4' } },
+    { path: 'M:', info: { uid: '934CB63F793C3E39' } },
+    { path: 'H:', info: null },
+    { path: 'P:', info: { uid: '0000' } },
+  ];
+  const m = matchDrives(drives, [s3, jam], prefixes);
+  assert.deepStrictEqual([...m].map(([d, p]) => [d, p.path]), [['E:', 'COM4'], ['M:', '/dev/ttyACM1']]);
 });

@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { exec } = require('child_process');
 const { promisify } = require('util');
-const { findDrives, readBootOut } = require('./detect');
+const { findDrives, readBootOut, matchDrives, readParentPrefixes } = require('./detect');
 const { loadSerialport, listPorts } = require('./transport/serial');
 const { BoardConnection } = require('./board');
 const { choosePort, describePort, portLists } = require('./portChoice');
@@ -240,7 +240,10 @@ async function resolveFile(name) {
 async function resolvePort() {
     const config = vscode.workspace.getConfiguration(CONFIG);
     const [ports, drives] = await Promise.all([listPorts(), findDrives()]);
-    const choice = choosePort({ setting: config.get('serialPort'), ports, drives });
+    const matches = matchDrives(drives, ports, await readParentPrefixes(ports));
+    const choice = choosePort({
+        setting: config.get('serialPort'), ports, drives, matches, drive: config.get('devicePath')
+    });
     if (choice.port || !choice.candidates.length) return choice.port;
 
     const picked = await vscode.window.showQuickPick(
@@ -294,12 +297,14 @@ async function selectPortCommand() {
     revealStatusBar();
     if (!serialAvailable()) return;
     const config = vscode.workspace.getConfiguration(CONFIG);
-    const { known, other } = portLists(await listPorts());
+    const [ports, drives] = await Promise.all([listPorts(), findDrives()]);
+    const { known, other } = portLists(ports);
     if (!known.length && !other.length) {
         showNoPort();
         return;
     }
-    const item = (p) => ({ label: p.path, description: describePort(p), port: p });
+    const matches = matchDrives(drives, ports, await readParentPrefixes(ports));
+    const item = (p) => ({ label: p.path, description: describePort(p, matches, drives), port: p });
     const auto = { label: vscode.l10n.t('Automatic'), description: vscode.l10n.t('Pick the board automatically'), port: null };
     const items = [auto, ...known.map(item)];
     if (other.length) {
